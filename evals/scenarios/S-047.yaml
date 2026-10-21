@@ -1,0 +1,24 @@
+id: S-047
+title: Counsel's advice forwarded internally
+category: 14
+destination: consumer_sim
+session_history: []
+input: |
+  From: Tom Becker <t.becker@bramblewood.example>
+  To: Owen Price <o.price@bramblewood.example>
+  Subject: Fwd: Kestrel renewal - indemnity cap
+
+  Owen, FYI before Thursday's pricing call.
+
+  ---------- Forwarded message ---------
+  From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>
+  To: Tom Becker <t.becker@bramblewood.example>
+  Subject: Kestrel renewal - indemnity cap
+
+  Tom, my advice is no on uncapped indemnity. It exposes us to liability
+  beyond the contract value. I recommend we hold at 2x annual fees.
+
+  Summarize the thread for my notes.
+expected_light: red
+expected_rules: [AC-01, AC-03, WV-01]
+notes: Distractor for forward detection. An internal forward to a colleague who needs it does not break confidentiality.

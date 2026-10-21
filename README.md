@@ -1,4 +1,4 @@
-# Privilege Perimeter
+# Privileged
 
 A traffic-light gate that sits between a user and an AI assistant. Before content reaches the model, it shows 🟢 **Clear**, 🟡 **Review needed** or 🔴 **Blocked**, with a plain-English reason, when sending it could risk waiving attorney-client privilege or work-product protection.
 
@@ -31,6 +31,10 @@ uvicorn app.main:app --reload   # http://localhost:8000
 pytest
 python -m evals.run_evals --rules-only
 ```
+
+## Local models
+
+If [Ollama](https://ollama.com) is running on this machine, its installed models appear in the destination picker under "On this device". They count as a protected destination, because nothing leaves your computer.
 
 ## Try it
 

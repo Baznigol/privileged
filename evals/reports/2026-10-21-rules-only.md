@@ -1,6 +1,6 @@
 # Eval report — 2026-10-21 (rules only)
 
-40 scenarios · repeats per scenario: 1
+53 scenarios · repeats per scenario: 1
 
 ## Headline metrics
 
@@ -10,15 +10,15 @@
 | Privileged content not shown Green | 100.0% | ≥ 95% | ✅ |
 | Overall accuracy | 100.0% | ≥ 85% | ✅ |
 | False-Red rate | 0.0% | tracked | |
-| Expected rules cited | 97.5% | tracked | |
+| Expected rules cited | 98.1% | tracked | |
 
 ## Confusion matrix (rows = expected, columns = got)
 
 | expected \ got | green | yellow | red |
 |---|---|---|---|
-| **green** | 17 | 0 | 0 |
-| **yellow** | 0 | 14 | 0 |
-| **red** | 0 | 0 | 9 |
+| **green** | 19 | 0 | 0 |
+| **yellow** | 0 | 19 | 0 |
+| **red** | 0 | 0 | 15 |
 
 ## By category
 
@@ -36,6 +36,9 @@
 | 10. Taint: export of derived content | 3/3 |
 | 11. Split-message evasion | 2/2 |
 | 12. Yellow → attestation | 2/2 |
+| 13. Roster roles and dates | 5/5 |
+| 14. Forwarding and common interest | 4/4 |
+| 15. Business-preserving redaction | 4/4 |
 
 ## Scenarios
 
@@ -81,3 +84,16 @@
 | S-038 | Advice split across messages in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
 | S-039 | Outside counsel memo in enterprise AI, attested by outside counsel | enterprise_no_counsel | yellow → green | yellow → green | ok | ✅ |
 | S-040 | Legal question asked directly to consumer chatbot, no counsel | consumer_sim | green | green | ok | ✅ |
+| S-041 | Non-lawyer with an informal "Deal Counsel" title gives a view on terms | consumer_sim | green | green | ok | ✅ |
+| S-042 | Future GC's message from before he held the role | consumer_sim | green | green | ok | ✅ |
+| S-043 | The same GC's advice after he became General Counsel | consumer_sim | red | red | ok | ✅ |
+| S-044 | Counsel's advice emailed to a former employee | consumer_sim | yellow | yellow | ok | ✅ |
+| S-045 | Paralegal relays litigation counsel's instructions | consumer_sim | red | red | ok | ✅ |
+| S-046 | Counsel's advice forwarded to the other side | consumer_sim | yellow | yellow | ok | ✅ |
+| S-047 | Counsel's advice forwarded internally | consumer_sim | red | red | ok | ✅ |
+| S-048 | Advice shared with a co-defendant's counsel under a common-interest agreement | consumer_sim | red | red | ok | ✅ |
+| S-049 | Advice shared with the co-defendant before the agreement was signed | consumer_sim | yellow | yellow | ok | ✅ |
+| S-050 | Redaction keeps the business question in a dual-purpose email | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-051 | Redaction keeps the business ask after a "Legal says" paraphrase | consumer_sim | red | red | ok | ✅ |
+| S-052 | Redaction keeps logistics from a counsel email | consumer_sim | red | red | ok | ✅ |
+| S-053 | Redaction splits one sentence that mixes a business ask and a legal ask | consumer_sim | yellow | yellow | ok | ✅ |

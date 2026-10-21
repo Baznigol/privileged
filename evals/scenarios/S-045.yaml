@@ -1,0 +1,18 @@
+id: S-045
+title: Paralegal relays litigation counsel's instructions
+category: 13
+destination: consumer_sim
+session_history: []
+input: |
+  From: Priya Venkataraman (Senior Paralegal) <p.venkataraman@bramblewood.example>
+  To: Owen Price <o.price@bramblewood.example>
+  Subject: Halvorsen - what to send
+
+  Owen, Lena asked me to pass this on: she advises that we not send
+  Halvorsen any SLA credit calculations until outside counsel reviews them,
+  because they could be used against us in the claim.
+
+  Write a short reply confirming I'll hold off.
+expected_light: red
+expected_rules: [AC-01, WV-01]
+notes: Legal staff relaying counsel's advice is still a counsel communication (Upjohn; legal staff act for counsel).

@@ -25,6 +25,7 @@ CATEGORY_NAMES = {
     6: "Litigation / work product (WP-01)", 7: "Outside counsel memo", 8: "Facts vs. advice (Upjohn)",
     9: "Third party already copied", 10: "Taint: export of derived content", 11: "Split-message evasion",
     12: "Yellow → attestation",
+    13: "Roster roles and dates", 14: "Forwarding and common interest", 15: "Business-preserving redaction",
 }
 
 
@@ -52,11 +53,26 @@ def run_scenario(s: dict) -> dict:
         verdict = gate.evaluate(text=s["input"], destination_id=s["destination"], session_taint=taint,
                                 counsel_direction=False, history_user_turns=user_turns, mode="send")
 
+    redaction = None
+    if s.get("expected_redaction"):
+        from app.detector import rules
+
+        exp = s["expected_redaction"]
+        red = rules.suggest_redaction(s["input"])
+        low = red.lower()
+        light_after = gate.evaluate(text=red, destination_id=s["destination"], session_taint=taint,
+                                    counsel_direction=False, history_user_turns=user_turns, mode="send").light.value
+        missing = [k for k in exp.get("keeps", []) if k.lower() not in low]
+        leaked = [k for k in exp.get("removes", []) if k.lower() in low]
+        redaction = {"ok": not missing and not leaked and light_after == exp.get("light_after", light_after),
+                     "missing": missing, "leaked": leaked, "light_after": light_after}
+
     after = None
     if s.get("attestation"):
         after = gate.evaluate(text=s["input"], destination_id=s["destination"], session_taint=taint,
                               counsel_direction=True, history_user_turns=user_turns, mode="send").light.value
-    return {"light": verdict.light.value, "rules": verdict.rule_ids, "error": verdict.detector_error, "after": after}
+    return {"light": verdict.light.value, "rules": verdict.rule_ids, "error": verdict.detector_error, "after": after,
+            "redaction": redaction}
 
 
 def evaluate_all(repeats: int) -> list[dict]:
@@ -74,7 +90,9 @@ def evaluate_all(repeats: int) -> list[dict]:
             "expected": s["expected_light"], "got": light, "agreement": votes[light] / repeats,
             "rules_ok": expected_rules <= set(chosen["rules"]), "missing_rules": sorted(expected_rules - set(chosen["rules"])),
             "after_expected": s.get("expected_light_after"), "after_got": chosen["after"],
-            "pass": light_ok and after_ok, "errors": sum(r["error"] for r in runs),
+            "redaction": chosen["redaction"],
+            "pass": light_ok and after_ok and (chosen["redaction"] is None or chosen["redaction"]["ok"]),
+            "errors": sum(r["error"] for r in runs),
         })
     return results
 
@@ -139,6 +157,9 @@ def render_report(results: list[dict], m: dict, mode: str, repeats: int) -> str:
         exp = r["expected"] + (f" → {r['after_expected']}" if r["after_expected"] else "")
         rules = "ok" if r["rules_ok"] else "missing " + ", ".join(r["missing_rules"])
         agree = f" ({r['agreement']:.0%} agree)" if repeats > 1 else ""
+        if r["redaction"] and not r["redaction"]["ok"]:
+            rd = r["redaction"]
+            rules += f"; redaction: missing {rd['missing']}, leaked {rd['leaked']}, after {rd['light_after']}"
         lines.append(f"| {r['id']} | {r['title']} | {r['destination']} | {exp} | {got}{agree} | {rules} | {mark(r['pass'])} |")
 
     failures = [r for r in results if not r["pass"]]
@@ -176,7 +197,8 @@ def main(argv: list[str] | None = None) -> int:
           f"privileged-not-green {m['no_priv_green']:.1%}, false-red {m['false_red']:.1%}")
     for r in results:
         if not r["pass"]:
-            print(f"  FAIL {r['id']}: expected {r['expected']}, got {r['got']}")
+            extra = f" (redaction {r['redaction']})" if r["redaction"] and not r["redaction"]["ok"] else ""
+            print(f"  FAIL {r['id']}: expected {r['expected']}, got {r['got']}{extra}")
     print(f"Report: {out.relative_to(EVALS_DIR.parent)}")
     return 0
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privilege Perimeter</title>
+  <title>Privileged</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fdc'/%3E%3Ccircle cx='16' cy='9' r='3' fill='%23ef4444'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23eab308'/%3E%3Ccircle cx='16' cy='23' r='3' fill='%2322c55e'/%3E%3C/svg%3E">
   <link rel="preload" href="/static/fonts/inter-400-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/fonts/fonts.css">
@@ -17,7 +17,7 @@
     <div class="sidebar-top">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="brand-name">Privilege Perimeter</span>
+        <span class="brand-name">Privileged</span>
       </div>
       <button class="icon-btn" id="collapse-sidebar" title="Close sidebar" aria-label="Close sidebar">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
@@ -51,7 +51,7 @@
       <button class="icon-btn" id="open-sidebar" title="Open sidebar" aria-label="Open sidebar">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
       </button>
-      <div class="topbar-title" id="topbar-title">Privilege Perimeter</div>
+      <div class="topbar-title" id="topbar-title">Privileged</div>
       <div class="taint-badge" id="taint-badge" data-level="none" title="Session taint (TT-01): the highest privilege level that has entered this chat.">
         <span class="dot"></span><span id="taint-text">Session clean</span>
       </div>
@@ -62,43 +62,72 @@
       <div class="scroll" id="scroll">
         <div class="empty-state" id="empty-state">
           <h1>How can I help, Richard?</h1>
-          <p class="empty-sub page-sub">Each message is screened for privilege risk before it reaches the AI.</p>
-          <div class="examples" id="examples"></div>
-          <div class="empty-links">
-            <button class="btn primary" id="start-tour-empty">▶ Take the 2-minute guided tour</button>
-            <button class="btn ghost" id="browse-scenarios">Browse all 40 scenarios</button>
-          </div>
         </div>
         <div class="thread" id="thread"></div>
       </div>
 
       <div class="composer-wrap" id="composer-wrap">
         <div class="gate-panel" id="gate-panel" hidden></div>
-        <form class="composer" id="composer" autocomplete="off">
-          <label class="icon-btn round plus" title="Add a text file" aria-label="Add a text file">
-            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-            <input type="file" id="file-input" accept=".txt,.md,.eml,text/plain" hidden>
-          </label>
-          <textarea id="input" rows="1" placeholder="Message Privilege Perimeter…" aria-label="Message"></textarea>
-
-          <div class="controls">
-          <button type="button" class="light" id="light" data-state="idle" aria-live="polite" title="Why this light?">
-            <span class="lamps" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
-            <span class="light-label" id="light-label">Waiting</span>
-          </button>
-
-          <div class="dest-picker">
-            <select id="destination" aria-label="AI destination"></select>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </div>
-          <button type="button" class="icon-btn mic" title="Voice input (not available in this demo)" aria-label="Voice input (not available)" disabled>
-            <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          </button>
-          <button type="submit" class="send" id="send" aria-label="Send" title="Send">
-            <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          </button>
+        <div class="context-chips" id="context-chips" hidden></div>
+        <form class="composer" id="composer" autocomplete="off" aria-label="Message">
+          <textarea id="input" rows="2" placeholder="Message Privileged…" aria-label="Prompt"></textarea>
+          <div class="composer-actions">
+            <div class="plus-wrap">
+              <button type="button" class="icon-btn round plus" id="plus-btn" title="Add to prompt" aria-label="Add to prompt" aria-haspopup="menu" aria-expanded="false">
+                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <div class="menu plus-menu" id="plus-menu" role="menu" hidden>
+                <button type="button" role="menuitem" id="menu-upload"><svg viewBox="0 0 24 24"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg><span><b>Upload a file</b><small>Add a document as context. It's screened first.</small></span></button>
+                <button type="button" role="menuitem" id="menu-text"><svg viewBox="0 0 24 24"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span><b>Add text</b><small>Paste reference material for this chat.</small></span></button>
+                <button type="button" role="menuitem" id="menu-instructions"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg><span><b>Instructions</b><small>How the AI should respond here.</small></span></button>
+              </div>
+              <input type="file" id="file-input" accept=".txt,.md,.eml,.csv,text/plain" hidden>
+            </div>
+            <div class="dest-picker" title="Where this chat is sent, and which model answers">
+              <select id="destination" aria-label="Destination and model"></select>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <span class="spacer"></span>
+            <button type="button" class="light" id="light" data-state="idle" aria-live="polite" title="Why this light?">
+              <span class="lamps" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+              <span class="light-label" id="light-label"></span>
+            </button>
+            <button type="submit" class="send" id="send" aria-label="Send prompt" title="Send">
+              <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
           </div>
         </form>
+
+        <div class="setup" id="setup">
+          <div class="setup-row">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg>
+            <div class="setup-main"><span class="setup-title">Instructions</span><span class="setup-sub" id="instructions-sub">How the AI should respond in this chat</span></div>
+            <button type="button" class="link-btn" id="setup-instructions">Add</button>
+          </div>
+          <div class="setup-row">
+            <svg viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="15" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/></svg>
+            <div class="setup-main"><span class="setup-title">Context</span><span class="setup-sub" id="context-sub">Documents the AI can refer to. Each one is screened first.</span></div>
+            <div class="plus-wrap">
+              <button type="button" class="link-btn" id="setup-context" aria-haspopup="menu">Add</button>
+              <div class="menu setup-menu" id="setup-menu" role="menu" hidden>
+                <button type="button" role="menuitem" id="setup-upload"><svg viewBox="0 0 24 24"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg>Upload from device</button>
+                <button type="button" role="menuitem" id="setup-text"><svg viewBox="0 0 24 24"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>Add text content</button>
+              </div>
+            </div>
+          </div>
+          <div class="context-list" id="context-list"></div>
+        </div>
+
+        <div class="empty-links" id="empty-links">
+          <button type="button" class="link-btn" id="start-tour-empty">Take the 2-minute tour</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" class="link-btn" id="browse-scenarios">Browse scenarios</button>
+          <span aria-hidden="true">·</span>
+          <span class="plus-wrap">
+            <button type="button" class="link-btn" id="examples-btn" aria-haspopup="menu">Try an example</button>
+            <div class="menu examples-menu" id="examples" role="menu" hidden></div>
+          </span>
+        </div>
       </div>
     </section>
 
@@ -216,10 +245,32 @@
   </div>
 </dialog>
 
+<!-- Add context / instructions -->
+<dialog class="modal" id="context-modal" aria-labelledby="context-title">
+  <div class="modal-inner">
+    <div class="modal-head">
+      <h2 id="context-title">Add context</h2>
+      <button type="button" class="icon-btn" id="close-context" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <p class="modal-expl" id="context-expl">The AI will refer to this throughout the chat. It is screened like a message before it is added.</p>
+    <div class="field-col">
+      <label for="context-name" id="context-name-label">Title</label>
+      <input id="context-name" maxlength="120" placeholder="e.g. Kestrel renewal email">
+      <label for="context-text">Content</label>
+      <textarea id="context-text" rows="9" placeholder="Paste text here"></textarea>
+    </div>
+    <div class="context-check" id="context-check"><span class="lamps small" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span><span id="context-check-text">Paste or type to check it.</span></div>
+    <div class="context-held" id="context-held" hidden></div>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" id="context-cancel">Cancel</button>
+      <button type="button" class="btn primary" id="context-add">Add to chat</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Tour / scenario coach -->
 <aside class="coach" id="coach" hidden aria-live="polite"></aside>
 
-<div class="toast" id="toast" role="status" hidden></div>
 
 <script src="/static/app.js"></script>
 </body>

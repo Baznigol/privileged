@@ -1,0 +1,24 @@
+id: S-052
+title: Redaction keeps logistics from a counsel email
+category: 15
+destination: consumer_sim
+session_history: []
+input: |
+  From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>
+  To: Tom Becker <t.becker@bramblewood.example>
+  Subject: Kestrel renewal
+
+  Tom, my advice is no on uncapped indemnity. It exposes us to liability
+  beyond the contract value. I recommend we hold at 2x annual fees.
+
+  Separately, the Kestrel QBR has moved to Thursday at 2pm in the Raleigh
+  office, and Mei is booking the room.
+
+  Write a calendar note for the QBR.
+expected_light: red
+expected_rules: [AC-01, AC-03, WV-01]
+expected_redaction:
+  keeps: ["QBR has moved to Thursday", "Mei is booking the room", "calendar note"]
+  removes: ["indemnity", "Dana Ruiz", "2x annual fees"]
+  light_after: green
+notes: Redaction removes counsel's identity and advice and keeps the meeting logistics and the request (D-018).

@@ -1,4 +1,4 @@
-// Privilege Perimeter test bench. Vanilla JS, no build step.
+// Privileged test bench. Vanilla JS, no build step.
 "use strict";
 
 const $ = (sel) => document.querySelector(sel);
@@ -63,18 +63,25 @@ function svgIcon(path) {
   return span.firstChild;
 }
 
-function toast(msg) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { t.hidden = true; }, 3600);
+/** Stacked, auto-dismissing notifications. kind: info | ok | warn | bad. */
+function toast(msg, kind = "info") {
+  let stack = $("#toast-stack");
+  if (!stack) {
+    stack = el("div", { class: "toast-stack", id: "toast-stack", role: "status", "aria-live": "polite" });
+    document.body.append(stack);
+  }
+  const icon = { info: "i", ok: "✓", warn: "!", bad: "✕" }[kind] || "i";
+  const node = el("div", { class: `toast ${kind}` }, el("span", { class: "ti", "aria-hidden": "true" }, icon), el("span", { class: "tt" }, msg));
+  stack.append(node);
+  while (stack.children.length > 3) stack.firstChild.remove();
+  setTimeout(() => { node.classList.add("leaving"); setTimeout(() => node.remove(), 200); }, 3600);
 }
 
 function destById(id) { return state.destinations.find((d) => d.id === id); }
 function currentDest() { return $("#destination").value; }
 function setDestination(id) {
   $("#destination").value = id;
+  updateModelLabel();
   $("#destination").dispatchEvent(new Event("change"));
 }
 
@@ -107,7 +114,7 @@ function setInput(text) {
 function setLight(stateName) {
   const light = $("#light");
   light.dataset.state = stateName;
-  $("#light-label").textContent = stateName in ICONS ? `${ICONS[stateName]} ${LABELS[stateName]}` : LABELS[stateName];
+  $("#light-label").textContent = stateName in ICONS ? `${ICONS[stateName]} ${LABELS[stateName]}` : stateName === "checking" ? LABELS.checking : "";
   light.setAttribute("aria-label", `Privilege light: ${LABELS[stateName]}. Open details.`);
 }
 
@@ -287,9 +294,12 @@ function renderThread() {
   const thread = $("#thread");
   thread.replaceChildren();
   const msgs = state.session?.messages || [];
-  msgs.forEach((m) => thread.append(messageNode(m)));
+  const animateFrom = state.animateFrom ?? msgs.length;
+  msgs.forEach((m, i) => { const n = messageNode(m); if (i >= animateFrom) n.classList.add("enter"); thread.append(n); });
+  state.animateFrom = null;
+  renderContext();
   $("#chat-view").classList.toggle("is-empty", msgs.length === 0);
-  $("#topbar-title").textContent = state.session && state.session.title !== "New chat" ? state.session.title : "Privilege Perimeter";
+  $("#topbar-title").textContent = state.session && state.session.title !== "New chat" ? state.session.title : "Privileged";
   scrollToEnd();
 }
 
@@ -312,7 +322,7 @@ function messageNode(m) {
 
 function toggleExportMenu(container, text) {
   const existing = container.querySelector(".menu");
-  document.querySelectorAll(".menu").forEach((m) => m.remove());
+  document.querySelectorAll(".msg-actions .menu").forEach((m) => m.remove());
   if (existing) return;
   const menu = el("div", { class: "menu" }, el("div", { class: "menu-label" }, "Export or share this reply to…"));
   for (const d of state.destinations) {
@@ -388,6 +398,7 @@ async function send(extra = {}) {
       setInput("");
       hideGatePanel();
       $("#yellow-modal").close();
+      state.animateFrom = state.session.messages.length;
       state.session = await api(`/api/sessions/${state.session.id}`);
       renderThread();
       renderTaint();
@@ -502,14 +513,6 @@ function autosize() {
   const ta = $("#input");
   ta.style.height = "auto";
   ta.style.height = Math.min(ta.scrollHeight, 220) + "px";
-  // Two-row layout once the text wraps or has a newline, like familiar chat composers.
-  const composer = $("#composer");
-  const expand = ta.value.includes("\n") || ta.scrollHeight > 48;
-  if (expand !== composer.classList.contains("expanded")) {
-    composer.classList.toggle("expanded", expand);
-    ta.style.height = "auto";
-    ta.style.height = Math.min(ta.scrollHeight, 220) + "px";
-  }
 }
 
 function wire() {
@@ -525,7 +528,8 @@ function wire() {
   });
   $("#destination").addEventListener("change", () => {
     const d = destById(currentDest());
-    toast(`Destination: ${d.label} (${d.tier}).`);
+    updateModelLabel();
+    toast(`${d.label}: ${d.tier}.`, d.tier === "exposed" ? "warn" : "ok");
     hideGatePanel();
     liveEvaluate(true);
   });
@@ -545,11 +549,12 @@ function wire() {
   $("#file-input").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 50_000) { toast("File is too large for the demo (50 KB max)."); return; }
-    setInput((input.value ? input.value + "\n\n" : "") + (await file.text()));
-    liveEvaluate(); e.target.value = "";
+    if (file.size > 50_000) { toast("File is too large for the demo (50 KB max).", "warn"); e.target.value = ""; return; }
+    const text = await file.text();
+    e.target.value = "";
+    openContextModal("context", { title: file.name, text });
   });
-  document.addEventListener("click", (e) => { if (!e.target.closest(".msg-actions")) document.querySelectorAll(".menu").forEach((m) => m.remove()); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".msg-actions")) document.querySelectorAll(".msg-actions .menu").forEach((m) => m.remove()); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#yellow-modal").open) closeDrawer(); });
 
   // Review dialog choices
@@ -577,12 +582,36 @@ function wire() {
   $("#yellow-modal").addEventListener("cancel", (e) => { e.preventDefault(); cancel(); }); // Esc
 
   for (const ex of EXAMPLES) {
-    $("#examples").append(el("button", { class: "example", on: { click: () => { setInput(ex.text); liveEvaluate(); input.focus(); } } }, ex.label));
+    $("#examples").append(el("button", { class: "example", role: "menuitem", on: { click: () => { closeMenus(); setInput(ex.text); liveEvaluate(); input.focus(); } } }, ex.label));
   }
+  wireMenus();
+  wireContext();
 }
 
 const isNarrow = () => window.matchMedia("(max-width: 760px)").matches;
 function closeSidebarOnNarrow() { if (isNarrow()) $("#app").classList.add("sidebar-closed"); }
+
+function renderDestinationPicker() {
+  const select = $("#destination");
+  const current = select.value;
+  select.replaceChildren(
+    el("optgroup", { label: "AI tools (simulated profiles)" },
+      state.destinations.filter((d) => d.type !== "local").map((d) => el("option", { value: d.id }, d.label))),
+  );
+  const local = state.destinations.filter((d) => d.type === "local");
+  if (local.length) {
+    select.append(el("optgroup", { label: "On this device (Ollama)" }, local.map((d) => el("option", { value: d.id }, d.label))));
+  }
+  if (current && state.destinations.some((d) => d.id === current)) select.value = current;
+}
+
+function updateModelLabel() {
+  const d = destById(currentDest());
+  if (!d) return;
+  $(".dest-picker").dataset.kind = d.type;
+  const where = d.type === "local" ? "Runs on this device · nothing leaves your computer" : `${d.tier} destination`;
+  $(".dest-picker").title = `${d.model_label} · ${where}`;
+}
 
 async function init() {
   // On phones the sidebar is an overlay: start closed, close after any pick or a tap outside.
@@ -594,9 +623,9 @@ async function init() {
   state.config = config;
   state.destinations = destinations;
   $("#gate-chip").textContent = config.gate_mode === "full" ? "Gate: rules + Claude" : "Gate: rules only (no API key)";
-  const select = $("#destination");
-  for (const d of destinations) select.append(el("option", { value: d.id }, d.label));
-  select.value = "consumer_sim";
+  renderDestinationPicker();
+  $("#destination").value = "consumer_sim";
+  updateModelLabel();
   $("#attest-attorney").append(...config.attorneys.map((a) => el("option", {}, a)));
   $("#attest-matter").append(...config.matters.map((m) => el("option", { value: m.id }, `${m.id} · ${m.name}`)));
   $("#override-reason").append(...Object.entries(config.override_reasons).map(([k, v]) => el("option", { value: k }, v)));
@@ -688,8 +717,8 @@ const TOUR = [
   {
     title: "Paste counsel's advice",
     context: "You're a business user about to ask a consumer chatbot for help with an email from the Associate General Counsel.",
-    instruction: "Click the “Counsel's advice email” example under the greeting.",
-    target: () => document.querySelector(".example"),
+    instruction: "Below the message box, click “Try an example”, then “Counsel's advice email”.",
+    target: "#examples-btn",
     setup: async () => { await newSession(); $("#destination").value = "consumer_sim"; },
     check: () => $("#input").value.includes("Dana Ruiz"),
     doIt: () => { setInput(ADVICE); liveEvaluate(); },
@@ -949,4 +978,148 @@ async function finishScenario(data, steps, nav, outcome) {
     extra,
     actions: [{ label: "Open the reasoning", run: openDrawer }, ...nav],
   });
+}
+
+// ---------- menus (+, context Add, examples) ----------
+
+function closeMenus(except) {
+  for (const [btn, menu] of [["#plus-btn", "#plus-menu"], ["#setup-context", "#setup-menu"], ["#examples-btn", "#examples"]]) {
+    if (menu === except) continue;
+    $(menu).hidden = true;
+    $(btn).setAttribute("aria-expanded", "false");
+  }
+}
+
+function wireMenus() {
+  for (const [btn, menu] of [["#plus-btn", "#plus-menu"], ["#setup-context", "#setup-menu"], ["#examples-btn", "#examples"]]) {
+    $(btn).addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = $(menu).hidden;
+      closeMenus(menu);
+      $(menu).hidden = !open;
+      $(btn).setAttribute("aria-expanded", String(open));
+      if (open) $(menu).querySelector("button")?.focus();
+    });
+  }
+  document.addEventListener("click", (e) => { if (!e.target.closest(".plus-wrap")) closeMenus(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
+}
+
+// ---------- context and instructions ----------
+
+const ctx = { kind: "context", timer: null };
+
+function renderContext() {
+  const items = state.session?.context || [];
+  const instr = items.find((c) => c.kind === "instructions");
+  const docs = items.filter((c) => c.kind === "context");
+  $("#instructions-sub").textContent = instr ? instr.text : "How the AI should respond in this chat";
+  $("#setup-instructions").textContent = instr ? "Edit" : "Add";
+  $("#context-sub").textContent = docs.length
+    ? `${docs.length} document${docs.length > 1 ? "s" : ""} · screened before adding`
+    : "Documents the AI can refer to. Each one is screened first.";
+  const chip = (c) => el("span", { class: "chip", title: `${c.title} · ${c.level === "none" ? "no privilege signals" : c.level + " privileged"}` },
+    el("span", { class: "dot", "data-level": c.level }), el("span", { class: "t" }, c.kind === "instructions" ? "Instructions" : c.title),
+    el("button", { "aria-label": `Remove ${c.title}`, title: "Remove (taint stays)", on: { click: () => removeContext(c) } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>')));
+  $("#context-list").replaceChildren(...docs.map(chip));
+  const chips = $("#context-chips");
+  chips.replaceChildren(...items.map(chip));
+  chips.hidden = !items.length || !(state.session?.messages.length);
+}
+
+async function removeContext(c) {
+  state.session = await api(`/api/sessions/${state.session.id}/context/${c.id}`, { method: "DELETE" });
+  renderContext();
+  toast(state.session.taint === "none" ? `Removed “${c.title}”.` : `Removed “${c.title}”. The chat stays tainted until counsel releases it.`,
+    state.session.taint === "none" ? "info" : "warn");
+}
+
+function openContextModal(kind, { title = "", text = "" } = {}) {
+  ctx.kind = kind;
+  const isInstr = kind === "instructions";
+  const existing = isInstr && (state.session?.context || []).find((c) => c.kind === "instructions");
+  $("#context-title").textContent = isInstr ? "Instructions" : "Add context";
+  $("#context-expl").textContent = isInstr
+    ? "Tell the AI how to respond in this chat. Instructions are screened like any message."
+    : "The AI will refer to this throughout the chat. It is screened like a message before it is added.";
+  $("#context-name").hidden = isInstr;
+  $("#context-name-label").hidden = isInstr;
+  $("#context-name").value = title;
+  $("#context-text").value = text || (existing ? existing.text : "");
+  $("#context-held").hidden = true;
+  $("#context-add").textContent = isInstr ? "Save instructions" : "Add to chat";
+  $("#context-modal").showModal();
+  checkContext();
+  (isInstr || title ? $("#context-text") : $("#context-name")).focus();
+}
+
+async function checkContext() {
+  const text = $("#context-text").value;
+  const box = $("#context-check");
+  if (!text.trim()) { box.dataset.state = "idle"; $("#context-check-text").textContent = "Paste or type to check it."; return; }
+  box.dataset.state = "checking";
+  $("#context-check-text").textContent = "Checking…";
+  try {
+    const v = await api("/api/evaluate", { method: "POST", body: { session_id: state.session.id, destination_id: currentDest(), text, mode: "live" } });
+    box.dataset.state = v.light;
+    $("#context-check-text").textContent = `${LABELS[v.light]} for ${destById(currentDest()).label}. ${v.explanation.split(". ")[0]}.`;
+  } catch (_) {
+    box.dataset.state = "yellow";
+    $("#context-check-text").textContent = "Could not verify.";
+  }
+}
+
+async function submitContext(extra = {}) {
+  const text = $("#context-text").value;
+  if (!text.trim()) return;
+  const title = ctx.kind === "instructions" ? "Instructions" : ($("#context-name").value.trim() || "Untitled");
+  const res = await api(`/api/sessions/${state.session.id}/context`, {
+    method: "POST", body: { kind: ctx.kind, title, text, destination_id: currentDest(), ...extra },
+  });
+  showVerdict(res.verdict, text);
+  if (res.added) {
+    state.session = res.session;
+    $("#context-modal").close();
+    renderContext();
+    renderTaint();
+    toast(ctx.kind === "instructions" ? "Instructions saved." : `Added “${title}” to this chat.`, "ok");
+    liveEvaluate(true);
+    return;
+  }
+  // Held or blocked: offer the same choices as a message, inline.
+  const v = res.verdict;
+  const held = $("#context-held");
+  held.replaceChildren();
+  held.hidden = false;
+  if (v.light === "red") {
+    held.append(el("div", { class: "choice" },
+      el("div", { class: "choice-head" }, el("h3", {}, "✕ Blocked for this destination"), pill("red")),
+      el("p", { class: "choice-sub" }, v.explanation),
+      el("button", { class: "btn primary", on: { click: () => { setDestination(PROTECTED_DEST); held.hidden = true; checkContext(); } } }, "Switch to Counsel-directed workspace")));
+  } else {
+    const reason = el("select", { id: "ctx-reason" }, Object.entries(state.config.override_reasons).map(([k, t]) => el("option", { value: k }, t)));
+    held.append(el("div", { class: "choice" },
+      el("div", { class: "choice-head" }, el("h3", {}, "Review needed"), pill("yellow")),
+      el("p", { class: "choice-sub" }, v.explanation),
+      el("div", { class: "field-col" }, el("label", { for: "ctx-reason" }, "Add anyway, because"), reason),
+      el("div", { class: "row" },
+        el("button", { class: "btn", on: { click: () => submitContext({ override_reason: reason.value }) } }, "Add anyway"),
+        v.destination_tier !== "protected" && currentDest() !== PROTECTED_DEST
+          ? el("button", { class: "btn ghost", on: { click: () => { setDestination(PROTECTED_DEST); held.hidden = true; checkContext(); } } }, "Use Counsel-directed workspace")
+          : null)));
+  }
+}
+
+function wireContext() {
+  const pickFile = () => { closeMenus(); $("#file-input").click(); };
+  $("#menu-upload").addEventListener("click", pickFile);
+  $("#setup-upload").addEventListener("click", pickFile);
+  $("#menu-text").addEventListener("click", () => { closeMenus(); openContextModal("context"); });
+  $("#setup-text").addEventListener("click", () => { closeMenus(); openContextModal("context"); });
+  $("#menu-instructions").addEventListener("click", () => { closeMenus(); openContextModal("instructions"); });
+  $("#setup-instructions").addEventListener("click", () => openContextModal("instructions"));
+  $("#context-text").addEventListener("input", () => { clearTimeout(ctx.timer); ctx.timer = setTimeout(checkContext, 500); $("#context-held").hidden = true; });
+  $("#context-add").addEventListener("click", () => submitContext());
+  $("#context-cancel").addEventListener("click", () => $("#context-modal").close());
+  $("#close-context").addEventListener("click", () => $("#context-modal").close());
 }

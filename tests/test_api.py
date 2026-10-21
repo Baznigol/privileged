@@ -105,7 +105,7 @@ def test_unknown_destination_is_404():
 
 
 def test_index_served():
-    assert "Privilege Perimeter" in client.get("/").text
+    assert "Privileged" in client.get("/").text
 
 
 def test_send_anyway_on_yellow_is_sent_and_logged_with_reason():
@@ -133,7 +133,10 @@ def test_compare_returns_every_destination_from_one_assessment():
     sid = _session()
     rows = client.post("/api/compare", json={"session_id": sid, "destination_id": "consumer_sim", "text": ADVICE}).json()
     lights = {r["destination_id"]: r["light"] for r in rows}
-    assert lights == {"consumer_sim": "red", "enterprise_no_counsel": "yellow", "counsel_workspace": "green", "team_shared_space": "red"}
+    expected = {"consumer_sim": "red", "enterprise_no_counsel": "yellow", "counsel_workspace": "green", "team_shared_space": "red"}
+    assert {k: lights[k] for k in expected} == expected
+    # Any local Ollama models installed on this machine are protected: nothing leaves the device.
+    assert all(v == "green" for k, v in lights.items() if k.startswith("local:"))
 
 
 def test_legal_question_without_counsel_is_green_with_a_note():
@@ -162,3 +165,46 @@ def test_empty_redaction_is_flagged_not_useful():
     sid = _session()
     res = _chat(sid, "consumer_sim", ADVICE)
     assert res["verdict"]["redaction_useful"] is False
+
+
+def test_context_is_gated_and_taints_the_session():
+    sid = _session()
+    blocked = client.post(f"/api/sessions/{sid}/context", json={"title": "Dana email", "text": ADVICE, "destination_id": "consumer_sim"}).json()
+    assert blocked["added"] is False and blocked["verdict"]["light"] == "red"
+    ok = client.post(f"/api/sessions/{sid}/context", json={"title": "Dana email", "text": ADVICE, "destination_id": "counsel_workspace"}).json()
+    assert ok["added"] is True and ok["session"]["taint"] == "likely" and len(ok["session"]["context"]) == 1
+    # Context counts as part of the chat: a harmless message at a consumer tool is now Red.
+    v = client.post("/api/evaluate", json={"session_id": sid, "destination_id": "consumer_sim", "text": "hi", "mode": "send"}).json()
+    assert v["light"] == "red"
+    # Removing it does not clear taint; only counsel release does.
+    item = ok["session"]["context"][0]["id"]
+    after = client.delete(f"/api/sessions/{sid}/context/{item}").json()
+    assert after["context"] == [] and after["taint"] == "likely"
+
+
+def test_instructions_replace_rather_than_stack():
+    sid = _session()
+    for t in ["Be brief.", "Answer in bullet points."]:
+        client.post(f"/api/sessions/{sid}/context", json={"kind": "instructions", "text": t, "destination_id": "consumer_sim"})
+    ctx = client.get(f"/api/sessions/{sid}").json()["context"]
+    assert [c["text"] for c in ctx] == ["Answer in bullet points."]
+
+
+def test_local_destination_is_protected_and_localhost_only(monkeypatch):
+    from app.destinations import get_destination, tier_for
+    from app.providers import ollama_provider
+
+    assert tier_for(get_destination("local:llama3.2:latest")).value == "protected"
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama.example.com:11434")
+    ollama_provider._cache["at"] = 0
+    assert ollama_provider.list_models() == []  # a remote server is not "on this device"
+    ollama_provider._cache["at"] = 0
+
+
+def test_context_item_shows_its_own_level_not_the_chat_taint():
+    sid = _session()
+    client.post(f"/api/sessions/{sid}/context", json={"title": "Dana email", "text": ADVICE, "destination_id": "counsel_workspace"})
+    res = client.post(f"/api/sessions/{sid}/context", json={"kind": "instructions", "text": "Answer in two bullet points.", "destination_id": "counsel_workspace"}).json()
+    levels = {c["kind"]: c["level"] for c in res["session"]["context"]}
+    assert levels == {"context": "likely", "instructions": "none"}
+    assert res["session"]["taint"] == "likely"

@@ -1,10 +1,10 @@
-# CLAUDE.md — Privilege Perimeter
+# CLAUDE.md — Privileged
 
-> Working name. A traffic-light privilege gate that sits in front of an AI assistant and warns, in real time, when sending content would risk waiving attorney-client privilege or work-product protection.
+> A traffic-light privilege gate that sits in front of an AI assistant and warns, in real time, when sending content would risk waiving attorney-client privilege or work-product protection.
 
 ## What this project is
 
-Privilege Perimeter is a **risk-triage gate** between a user and an AI model. Before content reaches the model, it shows a live 🟢 / 🟡 / 🔴 light and a plain-English reason. **The gate is the product; the chat interface is a test bench** for demonstrating it.
+Privileged is a **risk-triage gate** between a user and an AI model. Before content reaches the model, it shows a live 🟢 / 🟡 / 🔴 light and a plain-English reason. **The gate is the product; the chat interface is a test bench** for demonstrating it.
 
 - **Owner:** Richard — UNC Law 2L and AI systems analyst who builds Python/AI automation.
 - **Purpose:** portfolio piece for an in-house legal interview around **February 2027**, and the seed of a larger project: contract obligations enforced as runtime guardrails on AI agents.
@@ -38,6 +38,7 @@ Federal common law first (FRE 501). State notes (NY, NC) come later.
 | WV-02 | Dissemination beyond need-to-know weakens confidentiality |
 | KV-01 | Documented counsel direction supports protection (*Kovel* theory; untested for AI) |
 | TT-01 | Taint propagation: content derived from a tainted session inherits its privilege level |
+| CI-01 | Sharing under a common-interest agreement is not disclosure to a third party (`TODO(verify)` authority; `config/common_interest.yaml`) |
 
 ## How the light decides
 
@@ -75,6 +76,8 @@ Each AI destination is defined in `config/destinations.yaml`:
 - **exposed:** consumer tool, no contractual confidentiality, `provider_may_disclose: true`, or audience is `external_third_parties`. A `shared_workspace` with a `broad_internal` audience is also **exposed** for now (see Open Decisions).
 
 `trains_on_inputs` is recorded and shown in the Why drawer but does not change the tier by itself; *Heppner*'s confidentiality holding rested on the disclosure terms, not on training. `TODO(legal)`: should training-on-inputs alone move a destination to exposed?
+
+**Local models (D-019).** Models installed in Ollama on this machine (`OLLAMA_URL`, localhost only) appear as `local:<model>` destinations of type `local`, tier **protected**: the content is not disclosed to anyone. `TODO(legal)`: confirm on-device processing needs no counsel direction to count as protected.
 
 The demo ships four profiles: **Simulated consumer chatbot** (exposed), **Enterprise AI, no counsel direction** (partial), **Counsel-directed workspace** (protected), and **Team shared space** (shared_workspace, broad_internal → exposed, used as the export target in the taint demo).
 
@@ -164,10 +167,10 @@ docs/
   demo-script.md       2-minute walkthrough
 app/
   main.py  config.py  models.py  destinations.py  policy.py  taint.py  audit.py
-  detector/ rules.py  llm.py  prompts/   (versioned prompt files, e.g. score_elements_v1.txt)
+  detector/ rules.py  people.py (roster roles/dates, header + forward parsing)  llm.py  prompts/
   providers/ anthropic_provider.py  openai_provider.py
 config/
-  policy.yaml  destinations.yaml  legal_team.yaml   (fictional counsel roster + domains)
+  policy.yaml  destinations.yaml  legal_team.yaml (fictional roster: roles + dates)  common_interest.yaml
 web/
   index.html  app.js  styles.css     (vanilla, no build step)
 evals/
@@ -289,9 +292,11 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
   - Empty state: a centered greeting ("How can I help, Richard?") with the composer below it; after the first message, the thread fills the page and the composer docks to the bottom.
   - Composer: a wide, fully rounded pill. `+` attach button on the left, placeholder text, then a destination dropdown (in place of a model picker), a mic icon (visual only in v1), and a round accent-colored send button on the right.
   - Collapsible left sidebar with the session list; minimal top bar.
-  - **Never use OpenAI's or any other company's name, logo, wordmark or icons.** The placeholder reads "Message Privilege Perimeter…", not "Ask ChatGPT". The simulated consumer destination is labeled generically ("Simulated consumer chatbot"), never as a real product. This keeps the demo from impersonating a real product in front of an interviewer.
+  - **Never use OpenAI's or any other company's name, logo, wordmark or icons.** The placeholder reads "Message Privileged…", not "Ask ChatGPT". The simulated consumer destination is labeled generically ("Simulated consumer chatbot"), never as a real product. This keeps the demo from impersonating a real product in front of an interviewer.
 - **The traffic light lives inside the composer pill**, just left of the send button, so the gate reads as part of the input rather than a bolt-on.
-- **Header:** destination selector (the three profiles) and a session taint badge.
+- **Header:** chat title and a session taint badge (shown only once the chat is tainted).
+- **Composer (beUI Prompt Input pattern, D-021):** text on top; actions row with a `+` menu (upload a file / add text as context / instructions), the destination-and-model chip (simulated profiles plus detected local Ollama models), the light, and Send. A quiet line under it names the answering model.
+- **Instructions and Context (D-020):** set before or during a chat. Each item is gated like a message (it reaches the model on every turn), taints the session at its level, and shows as a chip; removing it does not clear taint.
 - **Composer:** a compact three-lamp traffic light inside the pill, updating live. Never rely on color alone; always show a text label ("Clear", "Review needed", "Blocked") and an icon.
 - **"Why this light" drawer:** element scores, highlighted evidence spans, rule IDs with one-line descriptions, destination profile.
 - **Yellow modal:** attest counsel direction (attorney name + matter ID), apply redaction, or cancel.
@@ -348,4 +353,4 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 | WP-only content × exposed | Red, same as AC (conservative). `TODO(legal)`: *Warner* suggests WP waiver needs adversary-facing disclosure, so Yellow may be the better fit |
 | Providers | Anthropic for chat and classifier; OpenAI adapter optional. Confirm Richard's API access and budget |
 | Demo format | Recorded 2-minute walkthrough + one-page memo, live demo as backup |
-| Name | "Privilege Perimeter" (working) |
+| Name | "Privileged" (chosen by Richard, 2026-10-21; was "Privilege Perimeter") |

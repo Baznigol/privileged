@@ -1,0 +1,11 @@
+# Common-interest / joint-defense agreements (CI-01, D-017). Fictional.
+# Sharing privileged material with a party covered here, on or after the effective date,
+# does not count as disclosure to a third party. Before the effective date it does.
+# TODO(verify): Richard to confirm the authority for the common-interest doctrine before CI-01 is cited.
+
+agreements:
+  - id: "CIA-2026-01"
+    matter_id: "BW-LIT-2026-014"
+    parties: ["Corvane Freight Inc. (co-defendant)", "Holt & Barrow LLP (Corvane's counsel)"]
+    domains: ["corvane.example", "holtbarrow.example"]
+    effective_date: 2026-05-01

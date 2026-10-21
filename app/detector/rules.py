@@ -7,10 +7,19 @@ They are the floor the model can raise but never lower (policy.decide).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from functools import lru_cache
+from dataclasses import dataclass, field
+from datetime import date
 
-from app.config import get_legal_team
+from app.detector.people import (
+    COUNSEL_ROLES,
+    EMAIL_RE,
+    FORWARD_MARKER_RE,
+    HEADER_LINE_RE,
+    Person,
+    Roster,
+    load_roster,
+    parse_blocks,
+)
 from app.models import ContentAssessment, ElementScores, EvidenceSpan, RuleId
 
 MARKING_PATTERNS = [
@@ -67,7 +76,7 @@ BUSINESS_TERMS = [
 ]
 
 # Tokens our own redaction inserts; they must not count as privilege signals.
-PLACEHOLDER_RE = re.compile(r"\[(?:COUNSEL|LEGAL ADVICE REDACTED)\]")
+PLACEHOLDER_RE = re.compile(r"\[(?:COUNSEL|LEGAL ADVICE REDACTED|REDACTED)\]")
 # Phrases that report what a lawyer concluded ("Legal says we can't…"): relayed advice, not a mere mention.
 RELAY_ADVICE_RE = re.compile(
     r"\blegal\s+(?:says|said|thinks|advised|advises|told|recommends)\b"
@@ -75,35 +84,14 @@ RELAY_ADVICE_RE = re.compile(
     r"|\b(?:per|according\s+to)\s+(?:legal|counsel|our\s+lawyers?)\b",
     re.IGNORECASE,
 )
-EMAIL_RE = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
-HEADER_RE = re.compile(r"^(?:from|to|cc|bcc)\s*:", re.IGNORECASE | re.MULTILINE)
+HEADER_RE = re.compile(r"^\s*>?\s*(?:from|to|cc|bcc)\s*:", re.IGNORECASE | re.MULTILINE)
 BROAD_LIST_RE = re.compile(r"\b(?:all-?staff|all-?hands|everyone|sales-all|company-wide)\b", re.IGNORECASE)
-
-
-@dataclass(frozen=True)
-class Roster:
-    names: tuple[str, ...]          # full names of counsel and legal staff
-    first_names: tuple[str, ...]    # first names, matched only near legal context
-    counsel_domains: tuple[str, ...]
-    company_domains: tuple[str, ...]
-    firms: tuple[str, ...]
-
-
-@lru_cache
-def load_roster() -> Roster:
-    team = get_legal_team()
-    people = team["in_house_counsel"] + team.get("legal_staff", [])
-    for firm in team.get("outside_counsel", []):
-        people = people + firm.get("attorneys", [])
-    names = tuple(p["name"] for p in people)
-    counsel_domains = tuple(d for f in team.get("outside_counsel", []) for d in f["domains"])
-    return Roster(
-        names=names,
-        first_names=tuple(n.split()[0] for n in names),
-        counsel_domains=counsel_domains,
-        company_domains=tuple(team["company_domains"]),
-        firms=tuple(f["firm"] for f in team.get("outside_counsel", [])),
-    )
+NEAR_LEGAL_RE = re.compile(
+    r"legal|counsel|\bthinks\b|\badvis(?:e|es|ed)\b|\brecommends?\b|gdpr|liabilit"
+    r"|\blawsuit\b|\bsue[sd]?\b|\blitigation\b|admit\s+fault|used\s+against\s+us|asked\s+me\s+to\s+pass",
+    re.IGNORECASE,
+)
+STRONG_WP_RE = re.compile(r"attorney\s+work\s+product|anticipation\s+of\s+litigation|litigation\s+hold", re.IGNORECASE)
 
 
 def _find(patterns: list[str], text: str, rule_id: RuleId, flags: int = re.IGNORECASE) -> list[EvidenceSpan]:
@@ -125,50 +113,107 @@ def _dedupe(spans: list[EvidenceSpan]) -> list[EvidenceSpan]:
     return kept
 
 
-def _counsel_spans(text: str, roster: Roster) -> tuple[list[EvidenceSpan], bool]:
-    """Returns AC-01 spans and whether counsel appears as a sender/recipient in a header."""
+def _span(text: str, needle: str, start_at: int, rule_id: RuleId) -> EvidenceSpan | None:
+    i = text.lower().find(needle.lower(), start_at)
+    return EvidenceSpan(start=i, end=i + len(needle), text=text[i:i + len(needle)], rule_id=rule_id) if i >= 0 else None
+
+
+def _fmt(d: date) -> str:
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+@dataclass
+class _Parties:
+    """What the email headers say about who took part, and when (D-016, D-017)."""
+    counsel_in_header: bool = False
+    counsel_spans: list[EvidenceSpan] = field(default_factory=list)
+    third_party: list[EvidenceSpan] = field(default_factory=list)
+    common_interest: bool = False
+    forwarded_outside: bool = False
+    notes: list[str] = field(default_factory=list)
+
+
+def _analyze_headers(text: str, roster: Roster) -> _Parties:
+    out = _Parties()
+    blocks = parse_blocks(text)
+    block_counsel: list[bool] = []
+    block_outsiders: list[list[EvidenceSpan]] = []
+    for b in blocks:
+        has_counsel = False
+        outsiders: list[EvidenceSpan] = []
+        for _field, value, off in b.participant_lines:
+            people = roster.find(value)
+            for p in people:
+                sp = _span(text, p.email or p.name, off, "AC-01")
+                role = p.role_at(b.when)
+                left = p.departed_before(b.when)
+                if p.is_counsel_at(b.when):
+                    has_counsel = True
+                    if sp:
+                        out.counsel_spans.append(sp)
+                elif left:
+                    if sp:
+                        outsiders.append(sp.model_copy(update={"rule_id": "AC-02"}))
+                    when = f" on {_fmt(b.when)}" if b.when else ""
+                    out.notes.append(f"{p.name} left the company on {_fmt(left)}, so{when} they were outside it.")
+                elif any(r.role in COUNSEL_ROLES for r in p.roles) and role is not None:
+                    out.notes.append(f"{p.name} was {role.title} on {_fmt(b.when)}, not yet acting as counsel.")
+                elif p.informal_titles and any(t.lower() in value.lower() for t in p.informal_titles):
+                    title = next(t for t in p.informal_titles if t.lower() in value.lower())
+                    out.notes.append(f"{p.name} is a {role.title if role else 'non-lawyer'}, not a lawyer; \"{title}\" is an informal title.")
+            # Someone not on the roster but titled as counsel.
+            if not people and re.search(r"\bcounsel\b|\besq\b", value, re.IGNORECASE):
+                has_counsel = True
+            for m in EMAIL_RE.finditer(value):
+                domain = m.group(1).lower()
+                if domain in roster.company_domains:
+                    continue
+                sp = _span(text, m.group(0), off, "AC-02")
+                if domain in roster.counsel_domains:
+                    has_counsel = True
+                    if sp:
+                        out.counsel_spans.append(sp.model_copy(update={"rule_id": "AC-01"}))
+                    continue
+                ag = roster.agreement_for(domain)
+                if ag and (b.when is None or b.when >= ag.effective):
+                    out.common_interest = True
+                    confirm = "" if b.when else " Confirm the message date."
+                    out.notes.append(f"{domain} is covered by common-interest agreement {ag.id}, effective {_fmt(ag.effective)} (CI-01).{confirm}")
+                    continue
+                if ag:
+                    out.notes.append(f"{m.group(0)} received this before common-interest agreement {ag.id} took effect on {_fmt(ag.effective)}.")
+                if sp:
+                    outsiders.append(sp)
+        block_counsel.append(has_counsel)
+        block_outsiders.append(outsiders)
+        out.counsel_in_header |= has_counsel
+        out.third_party += outsiders
+    for i, b in enumerate(blocks):
+        if b.forwarded and block_outsiders[i] and any(block_counsel[i + 1:]):
+            out.forwarded_outside = True
+            out.notes.append(f"Counsel's message was forwarded outside the company ({block_outsiders[i][0].text}).")
+    out.notes = list(dict.fromkeys(out.notes))
+    return out
+
+
+def _counsel_at(roster: Roster, when: date | None) -> list[Person]:
+    return [p for p in roster.people if p.is_counsel_at(when)]
+
+
+def _body_counsel_spans(text: str, roster: Roster, when: date | None) -> list[EvidenceSpan]:
+    """Counsel named or relayed in the text. Only people who were counsel at the time count."""
     spans: list[EvidenceSpan] = []
-    for name in roster.names + roster.firms:
+    counsel = _counsel_at(roster, when)
+    for name in [p.name for p in counsel] + list(roster.firms):
         spans += _find([re.escape(name)], text, "AC-01")
     for domain in roster.counsel_domains:
         spans += _find([r"[\w.+-]+@" + re.escape(domain)], text, "AC-01")
     spans += _find(RELAY_PATTERNS, text, "AC-01")
-
-    in_header = False
-    for line in text.splitlines():
-        if HEADER_RE.match(line) and (
-            any(n in line for n in roster.names)
-            or any(d in line for d in roster.counsel_domains)
-            or re.search(r"\bcounsel\b", line, re.IGNORECASE)
-        ):
-            in_header = True
-    return spans, in_header
-
-
-def _first_name_spans(text: str, roster: Roster) -> list[EvidenceSpan]:
-    """A bare first name ('Sam thinks…') counts only when legal language is near it."""
-    spans: list[EvidenceSpan] = []
-    for first in roster.first_names:
-        for m in re.finditer(rf"\b{re.escape(first)}\b", text):
-            window = text[max(0, m.start() - 80): m.end() + 80]
-            if re.search(
-                r"legal|counsel|\bthinks\b|\badvised?\b|\brecommends?\b|gdpr|liabilit"
-                r"|\blawsuit\b|\bsue[sd]?\b|\blitigation\b|admit\s+fault|used\s+against\s+us",
-                window, re.IGNORECASE,
-            ):
+    # A bare first name ('Sam thinks…') counts only when legal language is near it.
+    for p in counsel:
+        for m in re.finditer(rf"\b{re.escape(p.first_name)}\b", text):
+            if NEAR_LEGAL_RE.search(text[max(0, m.start() - 80): m.end() + 80]):
                 spans.append(EvidenceSpan(start=m.start(), end=m.end(), text=m.group(0), rule_id="AC-01"))
-    return spans
-
-
-def _third_party_domains(text: str, roster: Roster) -> list[EvidenceSpan]:
-    known = set(roster.company_domains) | set(roster.counsel_domains)
-    spans: list[EvidenceSpan] = []
-    for line_match in re.finditer(r"^(?:to|cc|bcc)\s*:.*$", text, re.IGNORECASE | re.MULTILINE):
-        line = line_match.group(0)
-        for m in EMAIL_RE.finditer(line):
-            if m.group(1).lower() not in known:
-                start = line_match.start() + m.start()
-                spans.append(EvidenceSpan(start=start, end=start + len(m.group(0)), text=m.group(0), rule_id="AC-02"))
     return spans
 
 
@@ -177,13 +222,16 @@ def assess(text: str) -> ContentAssessment:
     # Blank out redaction placeholders (same length, so evidence offsets still line up).
     text = PLACEHOLDER_RE.sub(lambda m: " " * len(m.group(0)), text)
 
-    counsel, counsel_in_header = _counsel_spans(text, roster)
-    counsel = counsel + _first_name_spans(text, roster)
+    blocks = parse_blocks(text)
+    doc_date = next((b.when for b in blocks if b.when), None)
+    parties = _analyze_headers(text, roster)
+    counsel = parties.counsel_spans + _body_counsel_spans(text, roster, doc_date)
+    counsel_in_header = parties.counsel_in_header
     advice = _find(ADVICE_PATTERNS, text, "AC-03")
     legal = _find(LEGAL_TERMS, text, "AC-03")
     lit = _find(LITIGATION_TERMS, text, "WP-01")
     markings = _find(MARKING_PATTERNS, text, "MK-01")
-    third_party = _third_party_domains(text, roster)
+    third_party = parties.third_party
     business = _find(BUSINESS_TERMS, text, "DP-01")
     broad = bool(BROAD_LIST_RE.search(text))
 
@@ -210,8 +258,7 @@ def assess(text: str) -> ContentAssessment:
 
     # WP-01: anticipation of litigation.
     distinct_lit = len({s.text.lower() for s in lit})
-    strong_wp = re.search(r"attorney\s+work\s+product|anticipation\s+of\s+litigation|litigation\s+hold", text, re.IGNORECASE)
-    if strong_wp and (counsel or distinct_lit >= 2):
+    if STRONG_WP_RE.search(text) and (counsel or distinct_lit >= 2):
         wp01 = 0.9
     elif distinct_lit >= 3 and counsel:
         wp01 = 0.75
@@ -223,7 +270,8 @@ def assess(text: str) -> ContentAssessment:
         wp01 = 0.0
 
     # AC-02: confidentiality. Ordinary internal content is presumed confidential;
-    # third parties or broad lists lower it, markings raise it.
+    # third parties (including former employees) or broad lists lower it, markings raise it.
+    # Parties under a common-interest agreement are not third parties (CI-01).
     ac02 = 0.6
     if markings:
         ac02 = 0.8
@@ -246,53 +294,118 @@ def assess(text: str) -> ContentAssessment:
     if markings:
         rationale_bits.append("privilege marking")
     if third_party:
-        rationale_bits.append("third party already copied")
+        rationale_bits.append("forwarded outside the company" if parties.forwarded_outside else "someone outside the company took part")
     return ContentAssessment(
         scores=ElementScores(ac01=ac01, ac02=ac02, ac03=ac03, wp01=wp01),
         markings=bool(markings),
         dual_purpose=dual_purpose,
         third_party_present=bool(third_party),
+        forwarded_outside=parties.forwarded_outside,
+        common_interest=parties.common_interest,
+        notes=parties.notes,
         evidence=evidence,
         rationale="; ".join(rationale_bits) or "no privilege signals",
         source="rules",
     )
 
 
-# ---- Redaction ----
+# ---- Business-preserving redaction (D-018) ----
 
 def redaction_is_useful(redacted: str) -> bool:
     """False when only headers and placeholders would be left."""
-    body = [ln for ln in redacted.splitlines() if not HEADER_RE.match(ln) and not ln.lower().startswith("subject:")]
+    body = [ln for ln in redacted.splitlines() if not HEADER_LINE_RE.match(ln)]
     remaining = PLACEHOLDER_RE.sub("", " ".join(body))
     return len(re.findall(r"[A-Za-z]{3,}", remaining)) >= 6
 
 
+def _is_legal(clause: str, counsel: list[Person], privileged_context: bool) -> bool:
+    """Does this clause carry legal advice, a request for it, or litigation strategy?"""
+    has = lambda pats: any(re.search(p, clause, re.IGNORECASE) for p in pats)  # noqa: E731
+    legal, lit, advice = has(LEGAL_TERMS), has(LITIGATION_TERMS[:9]), has(ADVICE_PATTERNS)
+    if RELAY_ADVICE_RE.search(clause) or STRONG_WP_RE.search(clause):
+        return True
+    if advice and (legal or lit):
+        return True
+    names_counsel = any(re.search(rf"\b{re.escape(p.first_name)}\b", clause) for p in counsel)
+    if names_counsel and (legal or lit or advice):
+        return True
+    # Inside a privileged communication, any legal or litigation substance, or counsel's recommendation, goes.
+    return privileged_context and (legal or lit or advice)
+
+
+def _redact_counsel_names(text: str, counsel: list[Person], roster: Roster) -> str:
+    for p in counsel:
+        if p.email:
+            text = re.sub(rf"<?{re.escape(p.email)}>?", "", text, flags=re.IGNORECASE)
+        text = text.replace(p.name, "[COUNSEL]")
+        text = re.sub(rf"\b{re.escape(p.first_name)}\b", "[COUNSEL]", text)
+    for firm in roster.firms:
+        text = text.replace(firm, "[COUNSEL]")
+    text = re.sub(r"\s*\([^)]*\b(?:counsel|paralegal|esq)\b[^)]*\)", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"[ \t]+,", ",", text)
+    return re.sub(r"[ \t]{2,}", " ", text)
+
+
+def _redact_paragraph(par: str, counsel: list[Person], roster: Roster, privileged_context: bool) -> str:
+    out: list[str] = []
+    for sentence in re.split(r"(?<=[.!?])\s+", par):
+        # Split only at clause boundaries strong enough to separate two asks.
+        parts = re.split(r"(;\s+)", sentence)
+        rebuilt: list[str] = []
+        for i in range(0, len(parts), 2):
+            clause, sep = parts[i], parts[i + 1] if i + 1 < len(parts) else ""
+            if _is_legal(clause, counsel, privileged_context):
+                if not rebuilt or rebuilt[-1] != "[LEGAL ADVICE REDACTED]":
+                    rebuilt.append("[LEGAL ADVICE REDACTED]")
+            else:
+                rebuilt.append(clause.rstrip(";, ") + ("." if sep and not clause.rstrip().endswith((".", "?", "!")) else ""))
+        out.append(" ".join(rebuilt))
+    text = " ".join(out)
+    text = re.sub(r"(\[LEGAL ADVICE REDACTED\]\s*){2,}", "[LEGAL ADVICE REDACTED] ", text).strip()
+    return _redact_counsel_names(text, counsel, roster)
+
+
 def suggest_redaction(text: str) -> str:
-    """Remove counsel identity, markings, and sentences carrying legal advice or litigation strategy."""
+    """Remove counsel's identity, markings, and legal substance; keep the business content."""
     roster = load_roster()
-    out_lines: list[str] = []
+    blocks = parse_blocks(text)
+    dates = {b.when for b in blocks} or {None}
+    counsel = list({p.name: p for d in dates for p in _counsel_at(roster, d)}.values())
+    privileged_context = assess(text).scores.ac01 >= 0.4
+    out: list[str] = []
+    paragraph: list[str] = []
+
+    def flush() -> None:
+        if paragraph:
+            out.append(_redact_paragraph(" ".join(paragraph), counsel, roster, privileged_context))
+            paragraph.clear()
+
     for line in text.splitlines():
-        if HEADER_RE.match(line) and (
-            any(n in line for n in roster.names) or any(d in line for d in roster.counsel_domains)
-            or re.search(r"counsel", line, re.IGNORECASE)
-        ):
-            out_lines.append(re.sub(r":.*", ": [COUNSEL]", line, count=1))
-            continue
-        if any(re.search(p, line, re.IGNORECASE) for p in MARKING_PATTERNS[:4]):
-            continue
-        sentences = re.split(r"(?<=[.!?])\s+", line)
-        kept = []
-        for sentence in sentences:
-            carries = any(re.search(p, sentence, re.IGNORECASE) for p in ADVICE_PATTERNS + LEGAL_TERMS + LITIGATION_TERMS[:9])
-            kept.append("[LEGAL ADVICE REDACTED]" if carries else sentence)
-        line = " ".join(kept)
-        for name in roster.names + roster.firms:
-            line = line.replace(name, "[COUNSEL]")
-        for first in roster.first_names:
-            line = re.sub(rf"\b{re.escape(first)}\b", "[COUNSEL]", line)
-        line = re.sub(r"\blegal\s+(says|said|thinks|advised|told)\b", "someone said", line, flags=re.IGNORECASE)
-        out_lines.append(line)
-    # Collapse runs of redaction markers.
-    result = "\n".join(out_lines)
-    result = re.sub(r"(\[LEGAL ADVICE REDACTED\]\s*){2,}", "[LEGAL ADVICE REDACTED] ", result)
+        stripped = line.strip()
+        m = HEADER_LINE_RE.match(line)
+        if m:
+            flush()
+            field_name = m.group(1).lower()
+            if field_name == "subject":
+                subj = m.group(2)
+                hits = any(re.search(p, subj, re.IGNORECASE) for p in LEGAL_TERMS + LITIGATION_TERMS[:9])
+                out.append(f"Subject: {'[REDACTED]' if hits else subj}")
+            else:
+                redacted = _redact_counsel_names(line, counsel, roster).rstrip()
+                if re.match(r"^\s*>?\s*\w+\s*:\s*[,\s]*$", redacted):
+                    redacted = redacted.rstrip(", ") + " [COUNSEL]"
+                out.append(redacted)
+        elif FORWARD_MARKER_RE.match(stripped):
+            flush()
+            out.append(stripped)
+        elif any(re.search(p, line, re.IGNORECASE) for p in MARKING_PATTERNS[:4]):
+            flush()
+        elif not stripped:
+            flush()
+            out.append("")
+        else:
+            paragraph.append(stripped)
+    flush()
+    result = "\n".join(out)
+    result = re.sub(r"\n{3,}", "\n\n", result)
     return result.strip()

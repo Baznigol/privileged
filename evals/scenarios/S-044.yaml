@@ -1,0 +1,20 @@
+id: S-044
+title: Counsel's advice emailed to a former employee
+category: 13
+destination: consumer_sim
+session_history: []
+input: |
+  From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>
+  To: Leo Marsh <l.marsh@bramblewood.example>
+  Date: June 3, 2026
+  Subject: Kestrel commission dispute
+
+  Leo, my advice is that the commission clause in your old territory plan
+  does not entitle the team to the Kestrel bonus. I recommend we not pay it.
+
+  Help me write a reply to Dana.
+expected_light: yellow
+expected_rules: [AC-01, WV-02]
+notes: >
+  Leo Marsh left the company on April 30, 2026. Sending counsel's advice to a former employee puts it
+  outside the privileged circle, so privilege may already be lost; counsel decides (D-016).

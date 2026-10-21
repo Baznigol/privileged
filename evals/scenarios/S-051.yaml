@@ -1,0 +1,17 @@
+id: S-051
+title: Redaction keeps the business ask after a "Legal says" paraphrase
+category: 15
+destination: consumer_sim
+session_history: []
+input: |
+  Legal says we can't ship the Mesh 4 in the EU next quarter because the
+  consent flow doesn't meet GDPR and we could face fines. Separately, can
+  you draft the Q1 launch email for our US retail partners and list three
+  subject lines?
+expected_light: red
+expected_rules: [AC-01, WV-01]
+expected_redaction:
+  keeps: ["Q1 launch email", "US retail partners"]
+  removes: ["GDPR", "Legal says"]
+  light_after: green
+notes: Business-preserving redaction removes the relayed advice and keeps the unrelated marketing request (D-018).

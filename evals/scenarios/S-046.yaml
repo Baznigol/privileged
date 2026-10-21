@@ -1,0 +1,26 @@
+id: S-046
+title: Counsel's advice forwarded to the other side
+category: 14
+destination: consumer_sim
+session_history: []
+input: |
+  From: Tom Becker <t.becker@bramblewood.example>
+  To: Greg Holm <greg.holm@kestrelsystems.example>
+  Subject: Fwd: Kestrel renewal - indemnity cap
+
+  Greg, see below - this is where our legal team landed.
+
+  ---------- Forwarded message ---------
+  From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>
+  To: Tom Becker <t.becker@bramblewood.example>
+  Subject: Kestrel renewal - indemnity cap
+
+  Tom, my advice is no on uncapped indemnity. It exposes us to liability
+  beyond the contract value. I recommend we hold at 2x annual fees.
+
+  Summarize the thread for my notes.
+expected_light: yellow
+expected_rules: [AC-01, WV-02]
+notes: >
+  The privileged email was forwarded to the counterparty (outside the company). Privilege may already be
+  waived; the gate flags it for counsel rather than treating it as fully privileged (D-017).

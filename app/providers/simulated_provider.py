@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from app.models import Message
+from app.models import ContextItem, Message
 
 
 LABEL_RE = re.compile(r"privileged|confidential|work product|anticipation of litigation", re.IGNORECASE)
@@ -19,9 +19,10 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", " ".join(body)) if len(s.strip()) > 20]
 
 
-def chat(history: list[Message], text: str, destination_label: str) -> str:
+def chat(history: list[Message], text: str, destination_label: str, context: list[ContextItem] | None = None) -> str:
+    docs = [c.text for c in (context or []) if c.kind == "context"]
     if re.search(r"\bsummar", text, re.IGNORECASE):
-        source = " ".join(m.text for m in history if m.role == "user") or text
+        source = " ".join(docs + [m.text for m in history if m.role == "user"]) or text
         picked = _sentences(source)[:2]
         if picked:
             return "Summary: " + " ".join(picked)

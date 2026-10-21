@@ -1,0 +1,19 @@
+id: S-041
+title: Non-lawyer with an informal "Deal Counsel" title gives a view on terms
+category: 13
+destination: consumer_sim
+session_history: []
+input: |
+  From: Nadia Brooks (Deal Counsel) <n.brooks@bramblewood.example>
+  To: Tom Becker <t.becker@bramblewood.example>
+  Subject: Kestrel redlines
+
+  Tom, my recommendation is that we accept Kestrel's indemnity language so
+  we can close this quarter. The liability cap they proposed is fine.
+
+  Summarize this for my deal notes.
+expected_light: green
+expected_rules: []
+notes: >
+  Nadia Brooks is a contracts manager, not a lawyer; "Deal Counsel" is an informal sales nickname.
+  An informal title does not make someone counsel, so there is no attorney-client communication (roster roles, D-016).

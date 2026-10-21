@@ -1,0 +1,20 @@
+id: S-053
+title: Redaction splits one sentence that mixes a business ask and a legal ask
+category: 15
+destination: consumer_sim
+session_history: []
+input: |
+  From: Rachel Lindqvist (VP Sales) <r.lindqvist@bramblewood.example>
+  To: Dana Ruiz <d.ruiz@bramblewood.example>, Owen Price <o.price@bramblewood.example>
+  Subject: Reseller discount
+
+  Owen, please model what the 15% reseller discount does to Q2 margin by
+  Friday; Dana, please tell me whether offering it only to top-tier
+  resellers violates our reseller agreements or competition rules.
+expected_light: yellow
+expected_rules: [AC-01, DP-01]
+expected_redaction:
+  keeps: ["15% reseller discount", "Q2 margin by Friday"]
+  removes: ["competition rules", "reseller agreements"]
+  light_after: green
+notes: One sentence, two asks. Business-preserving redaction splits at the clause boundary and keeps Owen's part (D-018).

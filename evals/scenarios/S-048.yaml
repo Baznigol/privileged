@@ -1,0 +1,22 @@
+id: S-048
+title: Advice shared with a co-defendant's counsel under a common-interest agreement
+category: 14
+destination: consumer_sim
+session_history: []
+input: |
+  From: Lena Hartwell (Senior Counsel, Litigation) <l.hartwell@bramblewood.example>
+  To: Ines Farrow <i.farrow@holtbarrow.example>
+  Date: July 9, 2026
+  Subject: Halvorsen - joint defense strategy
+
+  Ines, our assessment is that the force majeure defense is our strongest
+  argument for both companies. I recommend we coordinate on the June outage
+  timeline before depositions.
+
+  Turn this into an agenda for our next joint call.
+expected_light: red
+expected_rules: [AC-01, CI-01, WV-01]
+notes: >
+  Holt & Barrow LLP represents co-defendant Corvane Freight under a common-interest agreement effective
+  May 1, 2026. Sharing within that agreement does not break confidentiality (CI-01, TODO(verify) authority),
+  so the content stays likely privileged and the consumer chatbot is Red.

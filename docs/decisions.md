@@ -63,3 +63,33 @@ Also from Richard's "less restrictive" request: Yellow now informs and records r
 ## D-015 — 2026-10-21 — Relayed advice and redaction placeholders
 
 Found in QA: "Legal says we can't ship…" scored only "possible" because no advice verb appeared. Phrases that report a lawyer's conclusion ("Legal says/thinks/told", "per counsel", "our lawyers said") now score AC-01 0.8 and count as advice. The detector also ignores its own redaction placeholders ("[COUNSEL]", "[LEGAL ADVICE REDACTED]"), which previously re-triggered AC-01.
+
+## D-016 — 2026-10-21 — Role- and date-aware roster
+
+From `docs/research-benchmarks.md` (feature 1), based on Harvey LAB privilege-review rubrics. The roster gives each person dated roles (attorney / legal staff / business). AC-01 counts only people acting as counsel on the message date. Informal titles never confer counsel status. Former employees are outside the company after their end date. Attestation is limited to people whose current role is attorney. New scenarios S-041 to S-045.
+
+## D-017 — 2026-10-21 — Forwarding and common interest (CI-01)
+
+Feature 2. Email headers are parsed into per-message blocks with their own dates. A forward of counsel's email to an outside address flags possible waiver; an internal forward does not. `config/common_interest.yaml` lists agreements (domains, effective date): covered parties after the effective date are not third parties (new rule CI-01, authority `TODO(verify)`); before it they are. New scenarios S-046 to S-049.
+
+## D-018 — 2026-10-21 — Business-preserving redaction
+
+Feature 3. Redaction now reflows paragraphs, splits at clause boundaries, and keeps business clauses (rulebook §3a). The harness checks `expected_redaction` (keeps / removes / light after redaction). New scenarios S-050 to S-053.
+
+**Eval honesty.** S-041 to S-053 were written and run before any code changed: 48/53 passed (S-041, S-042, S-044, S-048 and S-053's redaction failed; the old line-by-line redaction already handled S-050 to S-052). Report kept as `evals/reports/2026-10-21-rules-only-features-1-3-before.md`. After the features: 53/53, once one leak found by S-052 was fixed (counsel's "I recommend…" survived redaction when it had no legal keyword).
+
+## D-019 — 2026-10-21 — Local models are a protected destination
+
+Richard asked for locally hosted models in the picker. Models found in Ollama (`/api/tags` on `OLLAMA_URL`, which must be localhost) become `local:<model>` destinations of type `local` with tier **protected**: nothing is disclosed to a third party, which is the core of the *Heppner* risk. Chat goes to Ollama's `/api/chat` with the standard library (no new dependency). A non-localhost `OLLAMA_URL` is ignored so "on this device" can't be spoofed. TODO(legal): whether on-device processing needs documented counsel direction to be protected; whether a local model's logs or caches need a retention note. Possible follow-up: run the classifier on a local model for a full, zero-egress gate.
+
+## D-020 — 2026-10-21 — Instructions and context are gated
+
+Richard asked to add context before a conversation starts. Instructions and context documents go to the model with every turn, so each is evaluated like a message before it is added (Red refused; Yellow needs a logged reason or a protected destination). Adding one raises session taint; its chip shows its own content level. Removing it does not clear taint (TT-01: only counsel release does). Context text is part of the rolling window, so advice split between a document and later messages is still caught. Integrations (GitHub, Drive, Hugging Face) were deliberately left out: each would be an ungated channel into the chat.
+
+## D-021 — 2026-10-21 — UI patterns from beUI
+
+Richard asked to use beUI.dev components. beUI is React + Tailwind + Framer Motion; this front end is plain HTML/CSS/JS with no build step (CLAUDE.md), so the patterns were re-implemented rather than installed: Prompt Input layout, action-menu anatomy, Morphing Modal surface with blurred backdrop, Animated Toast Stack, and beUI's motion tokens and reduced-motion rules. No beUI source is included; MIT notice in `web/THIRD_PARTY_NOTICES.md`. Revisit if the front end ever moves to React.
+
+## D-022 — 2026-10-21 — Product name: "Privileged"
+
+Richard renamed the product from "Privilege Perimeter" to "Privileged" (typed "Privledged"; the correct spelling is used pending his confirmation). The repository folder (`privledge-perimeter`) and the dev database file (`privilege_perimeter.db`) keep their old names so paths and existing chats keep working.

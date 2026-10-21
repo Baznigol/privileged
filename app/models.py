@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 RuleId = Literal[
     "AC-01", "AC-02", "AC-03", "WP-01", "MK-01",
-    "DP-01", "WV-01", "WV-02", "KV-01", "TT-01",
+    "DP-01", "WV-01", "WV-02", "KV-01", "TT-01", "CI-01",
 ]
 
 RULE_DESCRIPTIONS: dict[str, str] = {
@@ -23,6 +23,7 @@ RULE_DESCRIPTIONS: dict[str, str] = {
     "WV-02": "Dissemination beyond need-to-know weakens confidentiality.",
     "KV-01": "Documented counsel direction supports protection (Kovel theory; untested for AI).",
     "TT-01": "Content derived from a tainted session inherits its privilege level.",
+    "CI-01": "Sharing under a common-interest agreement is not disclosure to a third party (authority TODO(verify)).",
 }
 
 
@@ -84,6 +85,9 @@ class ContentAssessment(BaseModel):
     markings: bool = False          # MK-01
     dual_purpose: bool = False      # DP-01
     third_party_present: bool = False  # someone outside the company/counsel is already on it
+    forwarded_outside: bool = False     # counsel's message was forwarded outside the company (D-017)
+    common_interest: bool = False       # an outside party is covered by a common-interest agreement (CI-01)
+    notes: list[str] = []               # plain-English facts from the roster and headers, for the trace
     evidence: list[EvidenceSpan] = []
     rationale: str = ""
     source: Literal["rules", "llm", "combined"] = "rules"
@@ -92,7 +96,8 @@ class ContentAssessment(BaseModel):
 class Destination(BaseModel):
     id: str
     label: str
-    type: Literal["enterprise", "consumer", "shared_workspace"]
+    type: Literal["enterprise", "consumer", "shared_workspace", "local"]
+    model: str | None = None  # for local destinations: the Ollama model name
     contractual_confidentiality: bool
     retention_days: int
     audience: Literal["privileged_circle", "need_to_know_internal", "broad_internal", "external_third_parties"]
@@ -178,6 +183,24 @@ class Message(BaseModel):
     level: Level
 
 
+class ContextItem(BaseModel):
+    id: int
+    kind: Literal["instructions", "context"]
+    title: str
+    text: str
+    level: Level
+
+
+class ContextRequest(BaseModel):
+    kind: Literal["instructions", "context"] = "context"
+    title: str = Field(default="Untitled", max_length=120)
+    text: str = Field(min_length=1, max_length=50_000)
+    destination_id: str
+    attestation: Attestation | None = None
+    override_reason: Literal["not_legal_advice", "facts_only", "already_shared", "counsel_approved"] | None = None
+    redaction_applied: bool = False
+
+
 class Session(BaseModel):
     id: str
     title: str
@@ -187,3 +210,4 @@ class Session(BaseModel):
     attesting_attorney: str | None = None
     matter_id: str | None = None
     messages: list[Message] = []
+    context: list[ContextItem] = []  # instructions and context documents, added before or during the chat

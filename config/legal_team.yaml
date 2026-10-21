@@ -1,5 +1,12 @@
-# Fictional legal team for Bramblewood Networks, Inc. Synthetic data only.
+# Fictional people at Bramblewood Networks, Inc. Synthetic data only.
 # Domains use the reserved .example TLD so nothing resolves to a real company.
+#
+# Roles drive AC-01 (D-016):
+#   attorney     a lawyer acting as counsel (in-house or outside)
+#   legal_staff  non-lawyers working under counsel's direction (paralegals); count as counsel's agents
+#   business     everyone else, including people with legal-sounding informal titles
+# A person can have several roles over time. Dates are inclusive; a missing end means "current".
+# A person with an end date and no later role has left the company (a third party after that date).
 
 company: "Bramblewood Networks, Inc."
 company_domains:
@@ -9,21 +16,55 @@ in_house_counsel:
   - name: "Marcus Okafor"
     title: "General Counsel"
     email: "m.okafor@bramblewood.example"
+    roles:
+      - { role: business, title: "VP Corporate Development", start: 2022-03-01, end: 2025-05-31 }
+      - { role: attorney, title: "General Counsel", start: 2025-06-01 }
   - name: "Dana Ruiz"
     title: "Associate General Counsel, Commercial"
     email: "d.ruiz@bramblewood.example"
+    roles:
+      - { role: attorney, title: "Associate General Counsel, Commercial", start: 2021-09-13 }
   - name: "Lena Hartwell"
     title: "Senior Counsel, Litigation"
     email: "l.hartwell@bramblewood.example"
+    roles:
+      - { role: attorney, title: "Senior Counsel, Litigation", start: 2023-01-09 }
   - name: "Sam Castellano"
     title: "Product Counsel, Privacy"
     email: "s.castellano@bramblewood.example"
+    roles:
+      - { role: attorney, title: "Product Counsel, Privacy", start: 2022-06-06 }
 
 # Non-lawyers who work under counsel's direction (Kovel / Upjohn agents).
 legal_staff:
   - name: "Priya Venkataraman"
     title: "Senior Paralegal"
     email: "p.venkataraman@bramblewood.example"
+    roles:
+      - { role: legal_staff, title: "Senior Paralegal", start: 2020-02-03 }
+
+# Business employees the detector must NOT treat as counsel, and people who have left.
+business_people:
+  - name: "Nadia Brooks"
+    title: "Contracts Manager"
+    email: "n.brooks@bramblewood.example"
+    informal_titles: ["Deal Counsel"]   # a sales nickname; she is not a lawyer
+    roles:
+      - { role: business, title: "Contracts Manager", start: 2023-04-17 }
+  - name: "Leo Marsh"
+    title: "Sales Director (former)"
+    email: "l.marsh@bramblewood.example"
+    roles:
+      - { role: business, title: "Sales Director", start: 2019-08-05, end: 2026-04-30 }
+  - name: "Tom Becker"
+    title: "Account Executive"
+    email: "t.becker@bramblewood.example"
+  - name: "Rachel Lindqvist"
+    title: "VP Sales"
+    email: "r.lindqvist@bramblewood.example"
+  - name: "Owen Price"
+    title: "Finance Manager"
+    email: "o.price@bramblewood.example"
 
 outside_counsel:
   - firm: "Pell & Quarry LLP"

@@ -8,9 +8,10 @@ from fastapi.staticfiles import StaticFiles
 
 from app import audit, gate, taint
 from app.config import ROOT, get_legal_team, get_settings
-from app.destinations import get_destination, load_destinations, tier_for
+from app.destinations import all_destinations, get_destination, tier_for
 from app.models import (
     OVERRIDE_REASONS,
+    ContextRequest,
     RULE_DESCRIPTIONS,
     ChatRequest,
     ChatResponse,
@@ -22,9 +23,10 @@ from app.models import (
     Session,
     Verdict,
 )
+from app.providers import model_label
 from app.providers import reply as provider_reply
 
-app = FastAPI(title="Privilege Perimeter")
+app = FastAPI(title="Privileged")
 WEB_DIR = ROOT / "web"
 
 
@@ -52,11 +54,10 @@ def _check_destination(destination_id: str) -> None:
 
 
 def _attorneys() -> list[str]:
-    team = get_legal_team()
-    names = [p["name"] for p in team["in_house_counsel"]]
-    for firm in team.get("outside_counsel", []):
-        names += [a["name"] for a in firm.get("attorneys", [])]
-    return names
+    """Attorneys who can attest today: current attorney role only (not legal staff, not former)."""
+    from app.detector.people import load_roster
+
+    return [p.name for p in load_roster().people if (r := p.role_at(None)) and r.role == "attorney"]
 
 
 def _matters() -> list[str]:
@@ -101,7 +102,8 @@ def config() -> dict:
 
 @app.get("/api/destinations")
 def destinations() -> list[dict]:
-    return [{**d.model_dump(), "tier": tier_for(d).value} for d in load_destinations().values()]
+    """Configured profiles plus local Ollama models detected on this machine."""
+    return [{**d.model_dump(), "tier": tier_for(d).value, "model_label": model_label(d)} for d in all_destinations().values()]
 
 
 @app.post("/api/sessions")
@@ -136,7 +138,7 @@ def compare(req: EvaluateRequest) -> list[dict]:
         counsel_direction=session.counsel_direction,
         history_user_turns=taint.recent_user_turns(session, 10),
     )
-    labels = {d.id: d.label for d in load_destinations().values()}
+    labels = {d.id: d.label for d in all_destinations().values()}
     return [{"destination_id": v.destination_id, "label": labels[v.destination_id], "tier": v.destination_tier.value,
              "light": v.light.value, "level": v.privilege_level.value} for v in verdicts]
 
@@ -192,11 +194,48 @@ def chat(req: ChatRequest) -> ChatResponse:
         return ChatResponse(verdict=verdict, sent=False, action_taken=action, attestation_error=attestation_error)
 
     dest = get_destination(req.destination_id)
-    answer = provider_reply(session.messages, req.text, dest.label)
+    answer = provider_reply(session.messages, req.text, dest, session.context)
     taint.add_message(session.id, "user", req.text, req.destination_id, verdict.privilege_level)
     taint.add_message(session.id, "assistant", answer, req.destination_id, Level.none)
     verdict.session_taint = taint.get_session(session.id).taint
     return ChatResponse(verdict=verdict, sent=True, reply=answer, action_taken=action, attestation_error=attestation_error)
+
+
+@app.post("/api/sessions/{session_id}/context")
+def add_context(session_id: str, req: ContextRequest) -> dict:
+    """Instructions or a context document, gated like a message: it will reach the model with every turn."""
+    session = _session_or_404(session_id)
+    _check_destination(req.destination_id)
+    attestation_error = None
+    if req.attestation:
+        attestation_error = _validate_attestation(req.attestation.attorney, req.attestation.matter_id)
+        if attestation_error is None:
+            taint.set_counsel_direction(session.id, req.attestation.attorney.strip(), req.attestation.matter_id.strip().upper())
+            session = taint.get_session(session.id)
+    verdict = _evaluate_in_session(session, req.destination_id, req.text, "send")
+    cleared = verdict.light == Light.green or (verdict.light == Light.yellow and (req.redaction_applied or req.override_reason))
+    action = ("context_added" if cleared else "context_held" if verdict.light == Light.yellow else "context_blocked")
+    if cleared and req.override_reason and verdict.light == Light.yellow:
+        action = "context_override_added"
+    audit.log(session_id=session.id, destination_id=req.destination_id, verdict=verdict, action_taken=action,
+              text=req.text, attesting_attorney=session.attesting_attorney, matter_id=session.matter_id,
+              redaction_applied=req.redaction_applied,
+              override_reason=req.override_reason if action == "context_override_added" else None)
+    if cleared:
+        title = req.title.strip() or ("Instructions" if req.kind == "instructions" else "Untitled")
+        taint.add_context(session.id, req.kind, title, req.text, gate.turn_level(req.text, []), verdict.privilege_level)
+    return {"verdict": verdict, "added": cleared, "action_taken": action, "attestation_error": attestation_error,
+            "session": taint.get_session(session.id)}
+
+
+@app.delete("/api/sessions/{session_id}/context/{item_id}")
+def remove_context(session_id: str, item_id: int) -> Session:
+    session = _session_or_404(session_id)
+    if not taint.remove_context(session.id, item_id):
+        raise HTTPException(404, "Unknown context item")
+    audit.log(session_id=session.id, destination_id="-", verdict=None, action_taken="context_removed",
+              text=f"context:{item_id}", light=session.taint.value)
+    return taint.get_session(session.id)
 
 
 @app.post("/api/sessions/{session_id}/export")

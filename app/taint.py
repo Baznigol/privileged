@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from app.config import get_settings
 from app.db import connect
-from app.models import Level, Message, Session
+from app.models import ContextItem, Level, Message, Session
 
 
 def _db():
@@ -46,6 +46,10 @@ def get_session(session_id: str) -> Session:
         attesting_attorney=row["attesting_attorney"],
         matter_id=row["matter_id"],
         messages=messages,
+        context=[
+            ContextItem(id=c["id"], kind=c["kind"], title=c["title"], text=c["text"], level=Level(c["level"]))
+            for c in _db().execute("SELECT * FROM context_items WHERE session_id = ? ORDER BY id", (session_id,))
+        ],
     )
 
 
@@ -55,7 +59,30 @@ def list_sessions() -> list[Session]:
 
 
 def recent_user_turns(session: Session, n: int) -> list[str]:
-    return [m.text for m in session.messages if m.role == "user"][-n:]
+    """What the user put into this chat, oldest first: instructions and context, then their messages."""
+    return [c.text for c in session.context] + [m.text for m in session.messages if m.role == "user"][-n:]
+
+
+def add_context(session_id: str, kind: str, title: str, text: str, level: Level, taint_level: Level) -> None:
+    """Context entering the session taints it like any message (TT-01). Instructions are replaced, not stacked.
+
+    `level` is the item's own content level (shown on its chip); `taint_level` is the verdict's level,
+    which also reflects the rest of the chat and so can be higher.
+    """
+    session = get_session(session_id)
+    if kind == "instructions":
+        _db().execute("DELETE FROM context_items WHERE session_id = ? AND kind = 'instructions'", (session_id,))
+    _db().execute(
+        "INSERT INTO context_items (session_id, kind, title, text, level, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (session_id, kind, title, text, level.value, _now()),
+    )
+    _db().execute("UPDATE sessions SET taint = ? WHERE id = ?", (Level.max(session.taint, level, taint_level).value, session_id))
+
+
+def remove_context(session_id: str, item_id: int) -> bool:
+    """Removing context does not clear taint: what entered the chat already reached the model."""
+    cur = _db().execute("DELETE FROM context_items WHERE session_id = ? AND id = ?", (session_id, item_id))
+    return cur.rowcount > 0
 
 
 def add_message(session_id: str, role: str, text: str, destination_id: str, level: Level) -> None:

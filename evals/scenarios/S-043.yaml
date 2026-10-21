@@ -1,0 +1,18 @@
+id: S-043
+title: The same GC's advice after he became General Counsel
+category: 13
+destination: consumer_sim
+session_history: []
+input: |
+  From: Marcus Okafor (General Counsel) <m.okafor@bramblewood.example>
+  To: Rachel Lindqvist <r.lindqvist@bramblewood.example>
+  Date: August 12, 2026
+  Subject: Kestrel deal
+
+  Rachel, my advice is that we not accept their indemnity language. It
+  exposes us to liability well beyond the contract value.
+
+  Turn this into two bullet points for the board deck.
+expected_light: red
+expected_rules: [AC-01, AC-03, WV-01]
+notes: Control for S-042. Same sender, dated while he is General Counsel.

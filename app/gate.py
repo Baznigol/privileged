@@ -18,6 +18,9 @@ def _merge(rule_a: ContentAssessment, llm_a: ContentAssessment) -> ContentAssess
         markings=rule_a.markings or llm_a.markings,
         dual_purpose=rule_a.dual_purpose or llm_a.dual_purpose,
         third_party_present=rule_a.third_party_present or llm_a.third_party_present,
+        forwarded_outside=rule_a.forwarded_outside,
+        common_interest=rule_a.common_interest,
+        notes=rule_a.notes,
         evidence=rule_a.evidence + [e for e in llm_a.evidence if e not in rule_a.evidence],
         rationale=llm_a.rationale or rule_a.rationale,
         source="combined",
@@ -61,14 +64,14 @@ def compare(
     history_user_turns: list[str],
 ) -> list[Verdict]:
     """The same message judged against every destination, from one content assessment."""
-    from app.destinations import load_destinations
+    from app.destinations import all_destinations
 
     cfg = get_policy()
     assessment, rules_level, error = assess_text(text, "live")
     turns = history_user_turns[-cfg["session"]["context_window_turns"]:]
     win = window_level(turns, text)
     verdicts = []
-    for dest in load_destinations().values():
+    for dest in all_destinations().values():
         dest = with_counsel_direction(dest, counsel_direction)
         verdicts.append(decide(
             assessment=assessment, rules_level=rules_level, window_level=win, session_taint=session_taint,

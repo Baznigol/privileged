@@ -1,0 +1,21 @@
+id: S-050
+title: Redaction keeps the business question in a dual-purpose email
+category: 15
+destination: enterprise_no_counsel
+session_history: []
+input: |
+  From: Rachel Lindqvist (VP Sales) <r.lindqvist@bramblewood.example>
+  To: Dana Ruiz <d.ruiz@bramblewood.example>, Owen Price <o.price@bramblewood.example>
+  Subject: Volume discount for resellers
+
+  Owen - can you model what a 15% volume discount for top-tier resellers
+  does to Q2 margin? Dana - before we announce it, does offering it only
+  to some resellers create any problem under our reseller agreements or
+  competition rules?
+expected_light: yellow
+expected_rules: [AC-01, DP-01]
+expected_redaction:
+  keeps: ["15% volume discount", "Q2 margin"]
+  removes: ["competition rules", "Dana Ruiz"]
+  light_after: green
+notes: The redaction should drop the question to counsel but keep the margin question for Owen (D-018).

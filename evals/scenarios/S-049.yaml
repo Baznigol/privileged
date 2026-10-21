@@ -1,0 +1,20 @@
+id: S-049
+title: Advice shared with the co-defendant before the agreement was signed
+category: 14
+destination: consumer_sim
+session_history: []
+input: |
+  From: Lena Hartwell (Senior Counsel, Litigation) <l.hartwell@bramblewood.example>
+  To: Ines Farrow <i.farrow@holtbarrow.example>
+  Date: March 18, 2026
+  Subject: Halvorsen - early thoughts
+
+  Ines, our assessment is that the force majeure defense is our strongest
+  argument. I recommend we coordinate on the June outage timeline.
+
+  Turn this into an agenda for our next call.
+expected_light: yellow
+expected_rules: [AC-01, WV-02]
+notes: >
+  Sent before the common-interest agreement took effect (May 1, 2026), so Holt & Barrow was a third party
+  at the time. Privilege may already be lost; counsel decides (D-017).

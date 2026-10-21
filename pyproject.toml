@@ -1,5 +1,5 @@
 [project]
-name = "privilege-perimeter"
+name = "privileged"
 version = "0.1.0"
 description = "Traffic-light privilege gate in front of an AI assistant (risk triage, not legal advice)."
 requires-python = ">=3.11"

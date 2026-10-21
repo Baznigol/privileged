@@ -1,4 +1,4 @@
-# Privilege Perimeter Rulebook — v1 (draft)
+# Privileged Rulebook — v1 (draft)
 
 **Status:** Draft for Richard's review, 2026-10-21. Nothing here is a legal determination. The tool triages risk; counsel decides.
 
@@ -42,6 +42,13 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 
 **Limits.** Copying a lawyer does not make a business communication privileged. AC-01 alone never makes content *likely*; it needs AC-03 and AC-02 as well.
 
+**Who counts as counsel, and when (D-016).** `config/legal_team.yaml` gives each person a role (`attorney`, `legal_staff`, `business`) with start and end dates. AC-01 uses the role held *on the message's date* (from a `Date:`/`Sent:` header; undated text uses current roles):
+- An informal or legal-sounding title ("Deal Counsel") does not make a non-lawyer counsel.
+- A lawyer's messages from before they took the counsel role are business communications.
+- Legal staff (paralegals) act for counsel and count (*Upjohn*; *Kovel*).
+- A person who has left the company is outside it after their end date (lowers AC-02).
+Patterns from Harvey LAB's privilege-review rubrics (see `docs/research-benchmarks.md`). `TODO(legal)`: whether an in-house lawyer's mixed business/legal role needs a finer test than the dated title.
+
 **Scenarios:** S-001–S-003, S-008, S-010.
 
 `TODO(legal)`: When an employee paraphrases counsel's advice to another employee who needs it, does privilege extend to the paraphrase? Draft assumes yes if the recipient is within need-to-know.
@@ -58,7 +65,9 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 
 **Note.** AC-02 assesses the *content's* history. Where the content is about to go (the destination) is assessed separately in §4. A low AC-02 means privilege may already be lost; the tool still flags Yellow (S-012) because counsel should decide whether anything is left to protect.
 
-**Scenarios:** S-001, S-012.
+**Forwarding (D-017).** Each message in a forwarded chain is parsed separately. If a message that forwards counsel's email is sent to someone outside the company, the content is flagged as possibly waived (AC-02 low, WV-02 cited), and the trace says who received it. An internal forward does not lower confidentiality.
+
+**Scenarios:** S-001, S-012, S-044, S-046, S-047, S-049.
 
 ### AC-03 — Purpose is obtaining or giving legal advice
 
@@ -108,6 +117,12 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 
 ---
 
+## 3a. Redaction (D-018)
+
+The suggested redaction keeps business content and removes legal substance. Text is reflowed into paragraphs, split into sentences and then at `;` clause boundaries. A clause is removed if it relays counsel's conclusion, carries work-product language, pairs advice with a legal or litigation term, names counsel together with legal substance, or (inside a communication that involves counsel) contains any legal term, litigation term or recommendation. Counsel names, emails and titles become `[COUNSEL]`; privilege labels are dropped; a subject line with legal terms becomes `[REDACTED]`. The redaction is offered only when something useful remains. Redacted text is always re-evaluated before sending.
+
+**Scenarios:** S-050 to S-053.
+
 ## 4. Destination rules
 
 ### Tiers
@@ -125,6 +140,14 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 **Effect.** Cited whenever content is *possible* or *likely* and the destination is exposed. Drives Red for *likely* × exposed.
 
 **Scenarios:** S-001, S-008, S-009, S-014.
+
+### CI-01 — Common interest (D-017)
+
+**Doctrine.** `TODO(verify)`: the common-interest (joint-defense) doctrine is not yet in §9; Richard to confirm the authority and the federal standard before CI-01 is cited outside this demo.
+
+**Rule.** Sharing with a party covered by an agreement in `config/common_interest.yaml`, on or after its effective date, is not disclosure to a third party: AC-02 is not lowered and CI-01 is cited. Sharing *before* the effective date is treated as third-party disclosure, and the trace says so.
+
+**Scenarios:** S-048, S-049.
 
 ### WV-02 — Dissemination beyond need-to-know
 
@@ -207,4 +230,5 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 | *Hickman v. Taylor*, 329 U.S. 495 (1947); Fed. R. Civ. P. 26(b)(3) | Work product | Confirmed by Richard |
 | *In re Kellogg Brown & Root, Inc.*, 756 F.3d 754 (D.C. Cir. 2014) | Dual-purpose test | Confirmed by Richard |
 | *United States v. Heppner*, No. 25-cr-503 (JSR), ECF No. 27 (S.D.N.Y. Feb. 17, 2026) | AI disclosure, confidentiality, waiver, counsel-direction dicta | `TODO(verify)`: WL cite and pin cites |
+| Common-interest doctrine (CI-01) | Sharing with aligned parties under an agreement | `TODO(verify)`: authority not yet chosen |
 | *Warner v. Gilbarco, Inc.*, No. 2:24-cv-12333, ECF No. 94 (E.D. Mich. Feb. 10, 2026) | Work-product waiver needs adversary-facing disclosure | `TODO(verify)`: not yet approved for citation |

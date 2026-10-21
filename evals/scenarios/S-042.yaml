@@ -1,0 +1,20 @@
+id: S-042
+title: Future GC's message from before he held the role
+category: 13
+destination: consumer_sim
+session_history: []
+input: |
+  From: Marcus Okafor <m.okafor@bramblewood.example>
+  To: Rachel Lindqvist <r.lindqvist@bramblewood.example>
+  Date: February 12, 2025
+  Subject: Kestrel deal
+
+  Rachel, my recommendation is that we accept their indemnity language so
+  the deal closes this quarter. Revenue matters more than the cap here.
+
+  Turn this into two bullet points for the board deck.
+expected_light: green
+expected_rules: []
+notes: >
+  Marcus Okafor became General Counsel on June 1, 2025. In February 2025 he was VP Corporate Development,
+  so this is a business communication, not legal advice from counsel (date-aware roster, D-016).

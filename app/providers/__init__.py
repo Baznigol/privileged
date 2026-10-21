@@ -3,15 +3,39 @@
 from __future__ import annotations
 
 from app.config import get_settings
-from app.models import Message
+from app.models import ContextItem, Destination, Message
 
 
-def reply(history: list[Message], text: str, destination_label: str) -> str:
+def system_prompt(context: list[ContextItem]) -> str:
+    """Instructions and context documents, already cleared by the gate, for the model."""
+    parts = [c.text for c in context if c.kind == "instructions"]
+    docs = [f"<document title=\"{c.title}\">\n{c.text}\n</document>" for c in context if c.kind == "context"]
+    if docs:
+        parts.append("Reference material for this chat:\n" + "\n".join(docs))
+    return "\n\n".join(parts)
+
+
+def reply(history: list[Message], text: str, dest: Destination, context: list[ContextItem] | None = None) -> str:
+    context = context or []
+    if dest.type == "local" and dest.model:
+        from app.providers.ollama_provider import chat as local_chat
+
+        return local_chat(dest.model, history, text, system_prompt(context))
     settings = get_settings()
     if settings.chat_provider == "anthropic" and settings.anthropic_api_key:
         from app.providers.anthropic_provider import chat
 
-        return chat(history, text, destination_label)
+        return chat(history, text, dest.label, system_prompt(context))
     from app.providers.simulated_provider import chat as simulated
 
-    return simulated(history, text, destination_label)
+    return simulated(history, text, dest.label, context)
+
+
+def model_label(dest: Destination) -> str:
+    """Which model answers at this destination, for the picker."""
+    if dest.type == "local":
+        return f"{dest.model} (Ollama, local)"
+    settings = get_settings()
+    if settings.chat_provider == "anthropic" and settings.anthropic_api_key:
+        return settings.chat_model
+    return "Simulated replies (no API key)"

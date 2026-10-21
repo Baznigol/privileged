@@ -104,6 +104,8 @@ def _cited_rules(
         rules.append("MK-01")
     if assessment.dual_purpose:
         rules.append("DP-01")
+    if assessment.common_interest and level != Level.none:
+        rules.append("CI-01")
     if raised_by_session:
         rules.append("TT-01")
     if level != Level.none:
@@ -169,6 +171,7 @@ def decide(
     s = assessment.scores
     trace = [
         f"Scores ({assessment.source}): AC-01 {s.ac01:.2f} · AC-02 {s.ac02:.2f} · AC-03 {s.ac03:.2f} · WP-01 {s.wp01:.2f}.",
+        *assessment.notes,
         "This message alone is " + content_level_reason(s, assessment.markings, assessment.dual_purpose, cfg) + ".",
     ]
     assessed = content_level(s, assessment.markings, assessment.dual_purpose, cfg)
