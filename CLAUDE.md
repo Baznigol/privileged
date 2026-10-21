@@ -120,7 +120,7 @@ Every verdict includes an explanation of at most 3 sentences, citing rule IDs an
 ## Claude API notes (checked Oct 2026 against the current API; re-check when upgrading)
 
 - **SDK:** pin `anthropic>=1.17,<2`. 2.0.0 was released days ago; don't adopt it until its changelog has been reviewed.
-- **Structured output:** get element scores with `client.messages.parse()` and a Pydantic model (structured outputs via `output_config.format`; the old top-level `output_format` parameter is deprecated), not by parsing free text. Check the SDK's Python docs for the exact keyword before writing `llm.py`. Assistant prefill is rejected on current models, and forced `tool_choice` (`any`/`tool`) returns a 400 on Sonnet 5.5, so don't rely on either.
+- **Structured output:** get element scores with `client.messages.parse(..., output_format=<Pydantic model>)` and read `response.parsed_output`, not by parsing free text. (On `messages.create()` the equivalent is `output_config={"format": ...}`; the top-level `output_format` there is deprecated.) Assistant prefill is rejected on current models, and forced `tool_choice` (`any`/`tool`) returns a 400 on Sonnet 5.5, so don't rely on either.
 - **No temperature control:** Sonnet 5.5 and Haiku 5.5 reject non-default sampling parameters, so classifier output is not perfectly deterministic. The eval harness runs each scenario 3 times in full mode, reports agreement, and scores the majority light. Determinism guarantees come from `rules.py` and `policy.py`, not the model.
 - **Thinking and effort:** thinking can't be disabled on Sonnet 5.5 the usual way. Control cost and latency with `output_config.effort`: `low` for the live pass, `medium` for the send pass, tuned through evals. Effort levels live in `config/policy.yaml`.
 - **Prompt caching:** put the frozen scoring prompt (rulebook excerpt + rubric) first with a `cache_control` breakpoint, and the user text after it. Never put timestamps or session IDs in the system prompt.
@@ -208,7 +208,10 @@ Confirm current model IDs in the provider docs; never hard-code them outside con
 - `POST /api/sessions` · `GET /api/sessions/{id}`
 - `POST /api/sessions/{id}/export` — `{target_destination_id}` → re-evaluates with taint
 - `GET /api/destinations`
-- `GET /api/audit.csv` — privilege log export
+- `GET /api/audit.csv` — privilege log export (`GET /api/audit` returns the same rows as JSON)
+- `POST /api/sessions/{id}/release` — `{attorney, matter_id}` → logged counsel release of session taint
+- `GET /api/scenarios` · `POST /api/scenarios/{id}/load` — list eval scenarios; load one into a fresh seeded session (powers the Scenarios page and guided tour)
+- `GET /api/config` — gate mode, counsel roster and matters for the UI
 
 **`Verdict`:**
 
@@ -223,6 +226,7 @@ explanation
 required_action
 suggested_redaction?
 session_taint
+trace[]            step-by-step reasoning (scores → level → taint → tier → matrix → fail-safes)
 ```
 
 **Privilege log columns:**

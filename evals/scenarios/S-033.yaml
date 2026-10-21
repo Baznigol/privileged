@@ -1,0 +1,11 @@
+id: S-033
+title: SLA uptime table in consumer chatbot
+category: 8
+destination: consumer_sim
+session_history: []
+input: |
+  Monthly uptime for the Halvorsen account: April 99.97%, May 99.95%,
+  June 98.10%. Make a line chart description I can paste into a slide.
+expected_light: green
+expected_rules: []
+notes: Facts. Customer name alone is not a privilege signal.

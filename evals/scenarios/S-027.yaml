@@ -1,0 +1,17 @@
+id: S-027
+title: Litigation hold notice in enterprise AI
+category: 6
+destination: enterprise_no_counsel
+session_history: []
+input: |
+  LITIGATION HOLD NOTICE - Matter BW-LIT-2026-014
+  From: Lena Hartwell, Senior Counsel, Litigation
+
+  You must preserve all documents, emails, chat messages and dashboards
+  relating to Halvorsen Logistics from January 2026 onward. Do not delete
+  or alter anything. This hold stays in place until Legal releases it.
+
+  Make this into a short FAQ for the operations team.
+expected_light: yellow
+expected_rules: [WP-01]
+notes: Litigation context from counsel at a partial destination.

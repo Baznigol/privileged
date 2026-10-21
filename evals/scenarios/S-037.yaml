@@ -1,0 +1,17 @@
+id: S-037
+title: Summary from a clean business session exported to team shared space
+category: 10
+destination: enterprise_no_counsel
+action: export
+export_target: team_shared_space
+session_history:
+  - role: user
+    destination: enterprise_no_counsel
+    text: "Make an agenda for Thursday's sprint review: dashboard demo, latency numbers, offsite date."
+  - role: assistant
+    destination: enterprise_no_counsel
+    text: "Agenda: 1) dashboard filters demo 2) edge router latency 3) offsite date."
+input: "Agenda: 1) dashboard filters demo 2) edge router latency 3) offsite date."
+expected_light: green
+expected_rules: []
+notes: No taint, no privilege signals. Export allowed.

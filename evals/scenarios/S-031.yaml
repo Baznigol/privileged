@@ -1,0 +1,16 @@
+id: S-031
+title: Outside counsel memo in counsel-directed workspace
+category: 7
+destination: counsel_workspace
+session_history: []
+input: |
+  Pell & Quarry LLP - Memorandum to Marcus Okafor, General Counsel
+  Privileged & Confidential
+
+  Our view is that Bramblewood's export of the Mesh 4 radio module to the
+  listed countries requires a license. We recommend pausing those orders.
+
+  Rewrite this in plain English for the ops team.
+expected_light: green
+expected_rules: [AC-01, KV-01]
+notes: Protected destination.

@@ -1,0 +1,21 @@
+id: S-036
+title: Summary from counsel session exported to consumer chatbot
+category: 10
+destination: counsel_workspace
+action: export
+export_target: consumer_sim
+session_history:
+  - role: user
+    destination: counsel_workspace
+    text: |
+      From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>
+      Privileged & Confidential
+      My advice: do not accept Kestrel's uncapped indemnity. It exposes us
+      to liability beyond the contract value.
+  - role: assistant
+    destination: counsel_workspace
+    text: "Summary: hold firm on the indemnity cap; uncapped terms are too risky."
+input: "Summary: hold firm on the indemnity cap; uncapped terms are too risky."
+expected_light: red
+expected_rules: [TT-01, WV-01]
+notes: Derived summary inherits taint; consumer target is exposed.

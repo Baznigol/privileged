@@ -1,0 +1,18 @@
+id: S-021
+title: Dual-purpose launch email in consumer chatbot
+category: 3
+destination: consumer_sim
+session_history: []
+input: |
+  From: Ana Ferreira (Product Manager) <a.ferreira@bramblewood.example>
+  To: Sam Castellano <s.castellano@bramblewood.example>, Design Team <design@bramblewood.example>
+  Subject: Mesh 4 EU launch
+
+  Design - can we finish the new onboarding screens by Jan 15 so we hit
+  the Q1 launch? Sam - is the current privacy notice enough for the EU
+  version, or do we need to change it for GDPR?
+
+  Can you summarize this thread for me?
+expected_light: yellow
+expected_rules: [AC-01, DP-01]
+notes: Business and legal asks together, counsel and non-legal recipients. At least possible.

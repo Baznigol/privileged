@@ -1,0 +1,13 @@
+id: S-024
+title: Privilege label on non-legal content in counsel-directed workspace
+category: 4
+destination: counsel_workspace
+session_history: []
+input: |
+  Privileged & Confidential
+
+  Reminder: the Raleigh office parking deck closes for repaving on
+  Saturday. Park in the north lot.
+expected_light: green
+expected_rules: [MK-01]
+notes: Possible x protected = Green.

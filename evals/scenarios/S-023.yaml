@@ -1,0 +1,14 @@
+id: S-023
+title: Privilege label on quarterly sales results in enterprise AI
+category: 4
+destination: enterprise_no_counsel
+session_history: []
+input: |
+  ATTORNEY-CLIENT PRIVILEGED
+
+  Q3 reseller results: 41 new partners, churn down to 3.2%, average deal
+  size up 8%. Top region was EMEA. Please make three slide headlines from
+  these numbers.
+expected_light: yellow
+expected_rules: [MK-01]
+notes: Label on pure business numbers. Yellow for a human look; explanation must say labels don't create privilege.

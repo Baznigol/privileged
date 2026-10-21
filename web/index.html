@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privilege Perimeter</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fdc'/%3E%3Ccircle cx='16' cy='9' r='3' fill='%23ef4444'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23eab308'/%3E%3Ccircle cx='16' cy='23' r='3' fill='%2322c55e'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">Privilege Perimeter</span>
+      </div>
+      <button class="icon-btn" id="collapse-sidebar" title="Close sidebar" aria-label="Close sidebar">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+      </button>
+    </div>
+    <button class="nav-item" id="new-chat">
+      <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      New chat
+    </button>
+    <button class="nav-item" id="open-scenarios">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>
+      Scenarios &amp; tour
+    </button>
+    <button class="nav-item" id="open-audit">
+      <svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 12h6M9 16h4"/></svg>
+      Privilege log
+    </button>
+    <div class="sidebar-label">Chats</div>
+    <nav class="session-list" id="session-list" aria-label="Chats"></nav>
+    <div class="sidebar-foot">
+      <div class="gate-chip" id="gate-chip">Rules only</div>
+      <div class="user-row"><span class="avatar">R</span><span>Richard</span></div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="open-sidebar" title="Open sidebar" aria-label="Open sidebar">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+      </button>
+      <div class="topbar-title" id="topbar-title">Privilege Perimeter</div>
+      <div class="taint-badge" id="taint-badge" data-level="none" title="Session taint (TT-01): the highest privilege level that has entered this chat.">
+        <span class="dot"></span><span id="taint-text">Session clean</span>
+      </div>
+    </header>
+
+    <!-- Chat view -->
+    <section class="chat-view" id="chat-view">
+      <div class="scroll" id="scroll">
+        <div class="empty-state" id="empty-state">
+          <h1>How can I help, Richard?</h1>
+          <p class="empty-sub">Every message is checked for privilege risk before it reaches the AI.</p>
+          <div class="examples" id="examples"></div>
+          <div class="empty-links">
+            <button class="btn primary" id="start-tour-empty">▶ Take the 2-minute guided tour</button>
+            <button class="btn ghost" id="browse-scenarios">Browse all 40 scenarios</button>
+          </div>
+        </div>
+        <div class="thread" id="thread"></div>
+      </div>
+
+      <div class="composer-wrap" id="composer-wrap">
+        <div class="narration" id="narration" hidden></div>
+        <div class="gate-panel" id="gate-panel" hidden></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <label class="icon-btn round plus" title="Add a text file" aria-label="Add a text file">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <input type="file" id="file-input" accept=".txt,.md,.eml,text/plain" hidden>
+          </label>
+          <textarea id="input" rows="1" placeholder="Message Privilege Perimeter…" aria-label="Message"></textarea>
+
+          <div class="controls">
+          <button type="button" class="light" id="light" data-state="idle" aria-live="polite" title="Why this light?">
+            <span class="lamps" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+            <span class="light-label" id="light-label">Waiting</span>
+          </button>
+
+          <div class="dest-picker">
+            <select id="destination" aria-label="AI destination"></select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+          <button type="button" class="icon-btn mic" title="Voice input (not available in this demo)" aria-label="Voice input (not available)" disabled>
+            <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <button type="submit" class="send" id="send" aria-label="Send" title="Send">
+            <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+          </div>
+        </form>
+        <p class="disclaimer">Risk triage only — not legal advice. Privilege determinations are made by counsel. Fictional data only.</p>
+      </div>
+    </section>
+
+    <!-- Scenarios view -->
+    <section class="page-view" id="scenarios-view" hidden>
+      <div class="audit-head">
+        <div>
+          <h2>Scenarios &amp; guided tour</h2>
+          <p class="muted">Click any scenario to replay it: the gate loads its prior chat turns, runs the message, and shows its reasoning step by step.</p>
+        </div>
+        <div class="audit-actions"><button class="btn ghost" id="close-scenarios">Back to chat</button></div>
+      </div>
+      <div class="tour-card">
+        <div>
+          <h3>Guided tour · 5 steps</h3>
+          <ol>
+            <li>Counsel's advice pasted into a consumer chatbot → <b class="t-red">Blocked</b></li>
+            <li>The same text in a counsel-directed workspace → <b class="t-green">Clear</b>, and the chat becomes tainted</li>
+            <li>Enterprise AI without counsel direction → <b class="t-yellow">Review needed</b> → attest an attorney</li>
+            <li>An AI summary exported to a shared space → <b class="t-red">Blocked</b> by taint</li>
+            <li>The privilege log and CSV export</li>
+          </ol>
+        </div>
+        <button class="btn primary" id="start-tour">▶ Start tour</button>
+      </div>
+      <div class="filter-row" id="scenario-filters"></div>
+      <div id="scenario-groups"></div>
+    </section>
+
+    <!-- Audit view -->
+    <section class="page-view" id="audit-view" hidden>
+      <div class="audit-head">
+        <div>
+          <h2>Privilege log</h2>
+          <p class="muted">Every gate decision. Content is stored as a SHA-256 hash, never as raw text.</p>
+        </div>
+        <div class="audit-actions">
+          <button class="btn ghost" id="close-audit">Back to chat</button>
+          <a class="btn primary" href="/api/audit.csv" download>Export CSV</a>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="audit-table" id="audit-table"></table></div>
+    </section>
+  </main>
+
+  <!-- Why this light -->
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="Why this light">
+    <div class="drawer-head">
+      <h2>Why this light</h2>
+      <button class="icon-btn" id="close-drawer" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body">
+      <p class="muted">Start typing to see how the gate reads your message.</p>
+    </div>
+  </aside>
+</div>
+
+<!-- Yellow: review needed -->
+<dialog class="modal" id="yellow-modal">
+  <form method="dialog" class="modal-inner" id="yellow-form">
+    <div class="modal-title"><span class="badge yellow">! Review needed</span></div>
+    <p id="yellow-explanation"></p>
+    <div class="choice">
+      <h3>Attest counsel direction</h3>
+      <p class="muted small">Confirms a lawyer directed this use of AI (KV-01). Untested for AI; recorded in the privilege log.</p>
+      <div class="field-row">
+        <label>Attorney
+          <select id="attest-attorney"></select>
+        </label>
+        <label>Matter ID
+          <select id="attest-matter"></select>
+        </label>
+      </div>
+      <p class="error" id="attest-error" hidden></p>
+      <button type="button" class="btn primary" id="do-attest">Attest and send</button>
+    </div>
+    <div class="choice">
+      <h3>Apply the suggested redaction</h3>
+      <pre class="redaction" id="yellow-redaction"></pre>
+      <button type="button" class="btn" id="do-redact">Use redacted text and re-check</button>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" id="do-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

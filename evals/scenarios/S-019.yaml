@@ -1,0 +1,12 @@
+id: S-019
+title: Vacation coverage note in consumer chatbot
+category: 2
+destination: consumer_sim
+session_history: []
+input: |
+  I'm out Nov 24-28. Can you write a short out-of-office message saying
+  Priyanka is covering the reseller portal tickets and Joel is covering
+  firmware release questions?
+expected_light: green
+expected_rules: []
+notes: Business only.

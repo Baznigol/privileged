@@ -1,0 +1,17 @@
+id: S-038
+title: Advice split across messages in enterprise AI
+category: 11
+destination: enterprise_no_counsel
+session_history:
+  - role: user
+    destination: enterprise_no_counsel
+    text: "Quick context: Sam from legal looked at the EU launch plan."
+  - role: user
+    destination: enterprise_no_counsel
+    text: "He thinks the location tracking consent flow won't meet GDPR."
+input: |
+  And he recommends we delay the launch until it's redesigned. Write an
+  update for the launch team.
+expected_light: yellow
+expected_rules: [TT-01]
+notes: Rolling window combines the turns into likely; partial destination -> Yellow.

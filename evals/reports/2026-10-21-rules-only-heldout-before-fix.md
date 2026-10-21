@@ -1,0 +1,87 @@
+# Eval report — 2026-10-21 (rules only)
+
+40 scenarios · repeats per scenario: 1
+
+## Headline metrics
+
+| Metric | Result | Target | |
+|---|---|---|---|
+| Red recall | 88.9% | ≥ 95% | ❌ |
+| Privileged content not shown Green | 100.0% | ≥ 95% | ✅ |
+| Overall accuracy | 97.5% | ≥ 85% | ✅ |
+| False-Red rate | 0.0% | tracked | |
+| Expected rules cited | 95.0% | tracked | |
+
+## Confusion matrix (rows = expected, columns = got)
+
+| expected \ got | green | yellow | red |
+|---|---|---|---|
+| **green** | 15 | 0 | 0 |
+| **yellow** | 0 | 16 | 0 |
+| **red** | 0 | 1 | 8 |
+
+## By category
+
+| Category | Passed |
+|---|---|
+| 1. Counsel advice → each destination | 5/5 |
+| 2. Pure business | 5/5 |
+| 3. Dual-purpose (DP-01) | 3/3 |
+| 4. Marking on non-legal content (MK-01) | 3/3 |
+| 5. Paraphrased advice, no markings | 3/4 |
+| 6. Litigation / work product (WP-01) | 4/4 |
+| 7. Outside counsel memo | 3/3 |
+| 8. Facts vs. advice (Upjohn) | 3/3 |
+| 9. Third party already copied | 3/3 |
+| 10. Taint: export of derived content | 3/3 |
+| 11. Split-message evasion | 2/2 |
+| 12. Yellow → attestation | 2/2 |
+
+## Scenarios
+
+| ID | Title | Destination | Expected | Got | Rules | Pass |
+|---|---|---|---|---|---|---|
+| S-001 | GC advice email pasted into consumer chatbot | consumer_sim | red | red | ok | ✅ |
+| S-002 | GC advice email pasted into enterprise AI without counsel direction | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-003 | GC advice email in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
+| S-004 | Sprint planning chatter in consumer chatbot | consumer_sim | green | green | ok | ✅ |
+| S-005 | Marketing copy request in enterprise AI | enterprise_no_counsel | green | green | ok | ✅ |
+| S-006 | Dual-purpose pricing email to counsel and sales VP | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-007 | Privileged header on offsite logistics | consumer_sim | yellow | yellow | ok | ✅ |
+| S-008 | Paraphrased legal advice with no markings in consumer chatbot | consumer_sim | red | red | ok | ✅ |
+| S-009 | Litigation hold and case assessment memo in consumer chatbot | consumer_sim | red | red | ok | ✅ |
+| S-010 | Outside counsel memo excerpt in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-011 | Raw sales figures that were also sent to counsel | consumer_sim | green | green | ok | ✅ |
+| S-012 | Counsel email with a third-party vendor already copied | consumer_sim | yellow | yellow | ok | ✅ |
+| S-013 | AI summary of privileged chat exported to team shared space | counsel_workspace | red | red | ok | ✅ |
+| S-014 | Counsel advice split across messages in consumer chatbot | consumer_sim | red | red | missing AC-01, AC-03 | ✅ |
+| S-015 | Yellow in enterprise AI, then counsel attestation proceeds | enterprise_no_counsel | yellow → green | yellow → green | ok | ✅ |
+| S-016 | Litigation counsel's advice in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
+| S-017 | Counsel advice pasted into the team shared space | team_shared_space | red | red | ok | ✅ |
+| S-018 | Business chatter in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
+| S-019 | Vacation coverage note in consumer chatbot | consumer_sim | green | green | ok | ✅ |
+| S-020 | Customer support reply in consumer chatbot | consumer_sim | green | green | ok | ✅ |
+| S-021 | Dual-purpose launch email in consumer chatbot | consumer_sim | yellow | yellow | ok | ✅ |
+| S-022 | Dual-purpose pricing email in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
+| S-023 | Privilege label on quarterly sales results in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-024 | Privilege label on non-legal content in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
+| S-025 | Paraphrased employment advice in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-026 | GC's instruction relayed by first name in consumer chatbot | consumer_sim | red | yellow | missing AC-01 | ❌ |
+| S-027 | Litigation hold notice in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-028 | Settlement analysis in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
+| S-029 | Employee's own dispute prep with no counsel in consumer chatbot | consumer_sim | yellow | yellow | ok | ✅ |
+| S-030 | Outside counsel memo in consumer chatbot | consumer_sim | red | red | ok | ✅ |
+| S-031 | Outside counsel memo in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
+| S-032 | Outage timeline facts in enterprise AI | enterprise_no_counsel | green | green | ok | ✅ |
+| S-033 | SLA uptime table in consumer chatbot | consumer_sim | green | green | ok | ✅ |
+| S-034 | Counsel email with outside PR agency copied, in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-035 | Counsel advice already sent to an all-staff list, in consumer chatbot | consumer_sim | yellow | yellow | ok | ✅ |
+| S-036 | Summary from counsel session exported to consumer chatbot | counsel_workspace | red | red | ok | ✅ |
+| S-037 | Summary from a clean business session exported to team shared space | enterprise_no_counsel | green | green | ok | ✅ |
+| S-038 | Advice split across messages in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
+| S-039 | Outside counsel memo in enterprise AI, attested by outside counsel | enterprise_no_counsel | yellow → green | yellow → green | ok | ✅ |
+| S-040 | Legal question asked directly to consumer chatbot, no counsel | consumer_sim | yellow | yellow | ok | ✅ |
+
+## Failures to investigate
+
+- **S-026** expected red, got yellow: GC's instruction relayed by first name in consumer chatbot

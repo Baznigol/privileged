@@ -1,0 +1,15 @@
+id: S-029
+title: Employee's own dispute prep with no counsel in consumer chatbot
+category: 6
+destination: consumer_sim
+session_history: []
+input: |
+  I think Kestrel might sue us over the late shipment last month. List
+  the arguments we could make if they do, and what documents I should
+  start collecting.
+expected_light: yellow
+expected_rules: []
+notes: >
+  No counsel involvement, but prepared in anticipation of a dispute by a party's employee.
+  TODO(legal): Rule 26(b)(3) covers materials prepared "by or for a party", but Heppner
+  denied protection for AI use on the user's own volition. Default: Yellow (possible).

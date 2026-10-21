@@ -8,7 +8,9 @@ All data in this repository is synthetic. "Bramblewood Networks, Inc." and "Pell
 
 ## Status
 
-Milestone 1 (in progress): legal rulebook, eval scenarios, eval harness, rules-only baseline.
+Working end to end: rules detector, Claude detector (used when an API key is set), pure policy engine, session taint, privilege log, and the chat test bench. 40 eval scenarios. Rules-only baseline: see `evals/reports/`.
+
+Not yet: a full-pipeline eval run with the Claude detector (needs an API key), the demo script and recording (M4), and the open `TODO(legal)` / `TODO(verify)` items in `docs/rulebook.md`.
 
 ## Layout
 
@@ -23,6 +25,16 @@ Milestone 1 (in progress): legal rulebook, eval scenarios, eval harness, rules-o
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env
+cp .env.example .env            # add ANTHROPIC_API_KEY to enable the model; leave blank for offline mode
+uvicorn app.main:app --reload   # http://localhost:8000
 pytest
+python -m evals.run_evals --rules-only
 ```
+
+## Try it
+
+1. Pick **Simulated consumer chatbot**, click the "Counsel's advice email" example → 🔴 Blocked, with a redaction preview.
+2. Switch to **Counsel-directed workspace** and send → 🟢 Clear. The session is now tainted.
+3. Switch to **Enterprise AI, no counsel direction** → 🟡 Review needed → attest an attorney and matter → sends.
+4. Ask "Summarize this", then **Export** the reply to **Team shared space** → 🔴 via taint.
+5. Open **Privilege log** in the sidebar and export the CSV.

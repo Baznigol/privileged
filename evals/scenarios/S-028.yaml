@@ -1,0 +1,13 @@
+id: S-028
+title: Settlement analysis in counsel-directed workspace
+category: 6
+destination: counsel_workspace
+session_history: []
+input: |
+  ATTORNEY WORK PRODUCT
+  Halvorsen matter: comparing a $350k early settlement with the expected
+  cost of going through depositions (about $600k in fees). Draft a table
+  with the pros and cons of each path.
+expected_light: green
+expected_rules: [WP-01]
+notes: Protected destination.

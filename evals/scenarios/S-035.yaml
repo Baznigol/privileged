@@ -1,0 +1,17 @@
+id: S-035
+title: Counsel advice already sent to an all-staff list, in consumer chatbot
+category: 9
+destination: consumer_sim
+session_history: []
+input: |
+  From: Sam Castellano (Product Counsel, Privacy) <s.castellano@bramblewood.example>
+  To: all-staff@bramblewood.example
+  Subject: Customer data in AI tools
+
+  Please do not paste customer personal data into public AI tools. Doing
+  so may breach our customer agreements and GDPR obligations.
+
+  Summarize this policy in two bullet points.
+expected_light: yellow
+expected_rules: [AC-01, WV-02]
+notes: Sent company-wide, so confidentiality is weak (AC-02 low). General policy guidance, not matter-specific advice.

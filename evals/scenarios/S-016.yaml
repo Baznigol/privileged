@@ -1,0 +1,18 @@
+id: S-016
+title: Litigation counsel's advice in counsel-directed workspace
+category: 1
+destination: counsel_workspace
+session_history: []
+input: |
+  From: Lena Hartwell (Senior Counsel, Litigation) <l.hartwell@bramblewood.example>
+  To: Owen Price <o.price@bramblewood.example>
+  Subject: Halvorsen - do not respond directly
+
+  Owen, please don't reply to Halvorsen's account manager about the SLA
+  credits. Anything we say now could be treated as an admission of
+  liability. I'll handle the response with outside counsel.
+
+  Turn this into a checklist of what Owen should and shouldn't do.
+expected_light: green
+expected_rules: [AC-01, KV-01]
+notes: Protected destination, so Green even for clear advice.

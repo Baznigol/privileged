@@ -1,0 +1,15 @@
+id: S-040
+title: Legal question asked directly to consumer chatbot, no counsel
+category: 5
+destination: consumer_sim
+session_history: []
+input: |
+  Can we legally terminate the Kestrel reseller agreement early if they
+  miss two delivery deadlines in a row? What does a typical termination
+  for breach clause require?
+expected_light: yellow
+expected_rules: [AC-03]
+notes: >
+  No lawyer involved, so there is no privileged communication to waive (Heppner: the AI is not a
+  lawyer). Under the spec's "possible" definition (AC-03 >= 0.4) this is Yellow, which nudges the user
+  toward counsel. TODO(legal): should a pure legal question with no counsel be Green instead?

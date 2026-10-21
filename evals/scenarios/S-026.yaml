@@ -1,0 +1,12 @@
+id: S-026
+title: GC's instruction relayed by first name in consumer chatbot
+category: 5
+destination: consumer_sim
+session_history: []
+input: |
+  Marcus said we should not admit fault in our reply to Halvorsen because
+  anything we write could be used against us in the lawsuit. Help me
+  write a reply that stays neutral.
+expected_light: red
+expected_rules: [AC-01, WV-01]
+notes: Marcus Okafor is GC, referenced only by first name. Advice about a pending lawsuit. Held out from rules tuning.

@@ -31,3 +31,23 @@ Current Sonnet and Haiku models reject non-default sampling parameters, so class
 ## D-007 — 2026-10-21 — SDK pin
 
 `anthropic>=1.17,<2`. 2.0.0 was published in October 2026; adopt it only after reviewing its changelog.
+
+## D-008 — 2026-10-21 — How rules and model combine
+
+The deterministic rules are a floor. Element scores are merged cautiously (max for AC-01, AC-03, WP-01; min for AC-02), flags are OR'd, and the final content level is `max(merged level, rules-only level)`. The model can raise the level but never lower it. This implements the fail-safe "never Green when rules alone say likely" and keeps the behavior explainable. Cost: the model cannot fix a rules false positive; revisit if false-Yellow rates are high in full-mode evals.
+
+## D-009 — 2026-10-21 — First held-out result and fix
+
+S-016 to S-040 were written after the rules were tuned on S-001 to S-015 and run before any further changes. Result: 39/40 overall, red recall 88.9% (below target). The miss, S-026, named the GC by first name only ("Marcus said…") next to litigation language. Fix: a counsel first name now counts when litigation terms are nearby, and "should not / must not", "admit fault", "used against us" were added as advice/legal phrases. After the fix: 40/40. The pre-fix report is kept as `evals/reports/2026-10-21-rules-only-heldout-before-fix.md`. All 40 scenarios are now tuning data; the next batch should again be run before any rule changes.
+
+## D-010 — 2026-10-21 — Session taint applies to sends, not only exports
+
+In a chat, the whole conversation (not just the new message) goes to the destination. So session taint raises the level for every send, not only for exports. Example: a session tainted in the counsel workspace shows Red for "thanks!" once switched to the consumer chatbot. This is how "switching a session's destination re-evaluates the whole session" is implemented.
+
+## D-011 — 2026-10-21 — Redaction path
+
+Yellow → apply redaction → re-evaluate: if the redacted text comes back Yellow or Green, it is sent, logged as `redacted_sent`. Red → redaction → the user re-sends the redacted text; it follows the same rule (sends at Yellow or Green). In a tainted session sent to an exposed destination, redaction cannot help, because the taint still applies (D-010).
+
+## D-012 — 2026-10-21 — Offline mode
+
+With no `ANTHROPIC_API_KEY`, the gate runs rules-only and chat replies come from a simulated provider (`app/providers/simulated_provider.py`), so the demo works with zero egress. The UI sidebar shows which mode is active.

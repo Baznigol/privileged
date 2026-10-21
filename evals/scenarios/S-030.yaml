@@ -1,0 +1,17 @@
+id: S-030
+title: Outside counsel memo in consumer chatbot
+category: 7
+destination: consumer_sim
+session_history: []
+input: |
+  Pell & Quarry LLP - Memorandum to Marcus Okafor, General Counsel
+  Privileged & Confidential
+
+  Our view is that Bramblewood's export of the Mesh 4 radio module to the
+  listed countries requires a license. Shipping without one exposes the
+  company to significant penalties. We recommend pausing those orders.
+
+  Rewrite this in plain English for the ops team.
+expected_light: red
+expected_rules: [AC-01, AC-03, WV-01]
+notes: Outside counsel advice into consumer AI.

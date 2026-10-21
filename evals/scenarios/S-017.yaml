@@ -1,0 +1,16 @@
+id: S-017
+title: Counsel advice pasted into the team shared space
+category: 1
+destination: team_shared_space
+session_history: []
+input: |
+  From: Marcus Okafor (General Counsel) <m.okafor@bramblewood.example>
+  To: Exec team
+  Privileged & Confidential
+
+  My recommendation is that we not announce the Kestrel price increase
+  until we confirm it complies with the most-favored-customer clause in
+  their agreement. Announcing early creates breach risk.
+expected_light: red
+expected_rules: [AC-01, AC-03, WV-02]
+notes: Shared workspace with broad internal audience is exposed (D-004). WV-02, not WV-01.

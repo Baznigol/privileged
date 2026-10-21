@@ -1,0 +1,12 @@
+id: S-018
+title: Business chatter in counsel-directed workspace
+category: 2
+destination: counsel_workspace
+session_history: []
+input: |
+  Write a friendly reminder that the legal team's holiday lunch is on
+  December 12 at noon in the 4th floor kitchen. Ask people to RSVP by
+  Monday.
+expected_light: green
+expected_rules: []
+notes: Mentions "legal team" but no advice. Green.

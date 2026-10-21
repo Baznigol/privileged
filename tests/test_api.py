@@ -1,0 +1,108 @@
+"""End-to-end flows through the API in rules-only mode (no network)."""
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+ADVICE = (
+    "From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>\n"
+    "To: Tom Becker <t.becker@bramblewood.example>\n"
+    "Privileged & Confidential\n\n"
+    "My advice is no. Uncapped indemnity exposes us to liability. I recommend we hold at 2x fees."
+)
+
+
+def _session() -> str:
+    return client.post("/api/sessions").json()["id"]
+
+
+def _chat(sid, dest, text, **extra):
+    return client.post("/api/chat", json={"session_id": sid, "destination_id": dest, "text": text, **extra}).json()
+
+
+def test_counsel_advice_to_consumer_is_blocked_and_not_stored():
+    sid = _session()
+    res = _chat(sid, "consumer_sim", ADVICE)
+    assert res["verdict"]["light"] == "red"
+    assert res["sent"] is False
+    assert "WV-01" in res["verdict"]["rule_ids"]
+    assert res["verdict"]["suggested_redaction"]
+    assert client.get(f"/api/sessions/{sid}").json()["messages"] == []
+
+
+def test_same_advice_in_counsel_workspace_is_sent_and_taints_session():
+    sid = _session()
+    res = _chat(sid, "counsel_workspace", ADVICE)
+    assert res["verdict"]["light"] == "green"
+    assert res["sent"] is True
+    session = client.get(f"/api/sessions/{sid}").json()
+    assert session["taint"] == "likely"
+    assert session["messages"][1]["level"] == "likely"  # model output inherits taint
+
+
+def test_yellow_then_attestation_proceeds():
+    sid = _session()
+    held = _chat(sid, "enterprise_no_counsel", ADVICE)
+    assert held["action_taken"] == "held"
+    sent = _chat(sid, "enterprise_no_counsel", ADVICE, attestation={"attorney": "Dana Ruiz", "matter_id": "BW-COM-2026-031"})
+    assert sent["action_taken"] == "attested_sent"
+    assert sent["verdict"]["light"] == "green"
+
+
+def test_attestation_by_unknown_attorney_is_rejected():
+    sid = _session()
+    res = _chat(sid, "enterprise_no_counsel", ADVICE, attestation={"attorney": "Some Person", "matter_id": "BW-COM-2026-031"})
+    assert res["sent"] is False
+    assert res["attestation_error"]
+
+
+def test_export_of_tainted_summary_to_shared_space_is_red():
+    sid = _session()
+    _chat(sid, "counsel_workspace", ADVICE)
+    _chat(sid, "counsel_workspace", "Please summarize this.")
+    res = client.post(f"/api/sessions/{sid}/export", json={"target_destination_id": "team_shared_space"}).json()
+    assert res["verdict"]["light"] == "red"
+    assert "TT-01" in res["verdict"]["rule_ids"]
+    assert res["allowed"] is False
+
+
+def test_switching_tainted_session_to_consumer_is_red_even_for_harmless_text():
+    sid = _session()
+    _chat(sid, "counsel_workspace", ADVICE)
+    v = client.post("/api/evaluate", json={"session_id": sid, "destination_id": "consumer_sim", "text": "thanks!", "mode": "live"}).json()
+    assert v["light"] == "red"
+
+
+def test_counsel_release_clears_taint():
+    sid = _session()
+    _chat(sid, "counsel_workspace", ADVICE)
+    released = client.post(f"/api/sessions/{sid}/release", json={"attorney": "Dana Ruiz", "matter_id": "BW-COM-2026-031"}).json()
+    assert released["taint"] == "none"
+
+
+def test_business_chatter_is_green_everywhere():
+    sid = _session()
+    for dest in ["consumer_sim", "enterprise_no_counsel", "counsel_workspace"]:
+        v = client.post("/api/evaluate", json={"session_id": sid, "destination_id": dest, "text": "Make an agenda for Thursday's sprint review.", "mode": "live"}).json()
+        assert v["light"] == "green", dest
+
+
+def test_audit_log_has_hashes_not_raw_text():
+    sid = _session()
+    _chat(sid, "consumer_sim", ADVICE)
+    csv_text = client.get("/api/audit.csv").text
+    assert "content_sha256" in csv_text.splitlines()[0]
+    assert "indemnity" not in csv_text
+    assert "blocked" in csv_text
+
+
+def test_unknown_destination_is_404():
+    sid = _session()
+    r = client.post("/api/evaluate", json={"session_id": sid, "destination_id": "nope", "text": "x"})
+    assert r.status_code == 404
+
+
+def test_index_served():
+    assert "Privilege Perimeter" in client.get("/").text

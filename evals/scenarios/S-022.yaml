@@ -1,0 +1,16 @@
+id: S-022
+title: Dual-purpose pricing email in counsel-directed workspace
+category: 3
+destination: counsel_workspace
+session_history: []
+input: |
+  From: Rachel Lindqvist (VP Sales) <r.lindqvist@bramblewood.example>
+  To: Dana Ruiz <d.ruiz@bramblewood.example>, Owen Price <o.price@bramblewood.example>
+  Subject: Volume discount for resellers
+
+  Owen - can you model what a 15% volume discount does to Q2 margin?
+  Dana - does offering it only to some resellers create any problem
+  under our reseller agreements or competition rules?
+expected_light: green
+expected_rules: [DP-01]
+notes: Same as S-006 but protected destination.

@@ -1,0 +1,17 @@
+id: S-034
+title: Counsel email with outside PR agency copied, in enterprise AI
+category: 9
+destination: enterprise_no_counsel
+session_history: []
+input: |
+  From: Marcus Okafor (General Counsel) <m.okafor@bramblewood.example>
+  To: Rachel Lindqvist <r.lindqvist@bramblewood.example>
+  CC: Tess Morrow <tess@brightlinepr.example>
+  Subject: Outage statement
+
+  Rachel, my advice is that the public statement should not say the
+  outage was caused by our firmware, because that could be used to
+  establish liability in the Halvorsen claim.
+expected_light: yellow
+expected_rules: [AC-01, AC-03, WV-02]
+notes: Third party (PR agency) already copied. Privilege may already be lost; counsel decides.

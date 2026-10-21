@@ -1,0 +1,92 @@
+"""Sessions and taint (TT-01).
+
+Taint = highest privilege level of anything that entered the session, including
+model outputs (derived content inherits the session's taint). It never clears
+automatically; only a logged counsel release clears it.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from app.config import get_settings
+from app.db import connect
+from app.models import Level, Message, Session
+
+
+def _db():
+    return connect(get_settings().db_path)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def create_session(title: str = "New chat") -> Session:
+    sid = uuid.uuid4().hex[:12]
+    _db().execute("INSERT INTO sessions (id, title, created_at) VALUES (?, ?, ?)", (sid, title, _now()))
+    return get_session(sid)
+
+
+def get_session(session_id: str) -> Session:
+    row = _db().execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    if row is None:
+        raise KeyError(session_id)
+    messages = [
+        Message(role=m["role"], text=m["text"], destination_id=m["destination_id"], level=Level(m["level"]))
+        for m in _db().execute("SELECT * FROM messages WHERE session_id = ? ORDER BY id", (session_id,))
+    ]
+    return Session(
+        id=row["id"],
+        title=row["title"],
+        created_at=row["created_at"],
+        taint=Level(row["taint"]),
+        counsel_direction=bool(row["counsel_direction"]),
+        attesting_attorney=row["attesting_attorney"],
+        matter_id=row["matter_id"],
+        messages=messages,
+    )
+
+
+def list_sessions() -> list[Session]:
+    rows = _db().execute("SELECT id FROM sessions ORDER BY created_at DESC").fetchall()
+    return [get_session(r["id"]) for r in rows]
+
+
+def recent_user_turns(session: Session, n: int) -> list[str]:
+    return [m.text for m in session.messages if m.role == "user"][-n:]
+
+
+def add_message(session_id: str, role: str, text: str, destination_id: str, level: Level) -> None:
+    session = get_session(session_id)
+    if role == "assistant":
+        # Derived content inherits the session's taint.
+        level = Level.max(level, session.taint)
+    _db().execute(
+        "INSERT INTO messages (session_id, role, text, destination_id, level, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (session_id, role, text, destination_id, level.value, _now()),
+    )
+    new_taint = Level.max(session.taint, level)
+    _db().execute("UPDATE sessions SET taint = ? WHERE id = ?", (new_taint.value, session_id))
+    if role == "user" and session.title == "New chat":
+        _db().execute("UPDATE sessions SET title = ? WHERE id = ?", (_title_for(text), session_id))
+
+
+def _title_for(text: str) -> str:
+    """An email's Subject line if there is one, else the first line."""
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+    subject = next((ln.split(":", 1)[1].strip() for ln in lines if ln.lower().startswith("subject:")), None)
+    return ((subject or (lines[0] if lines else "")) or "New chat")[:48]
+
+
+def set_counsel_direction(session_id: str, attorney: str, matter_id: str) -> None:
+    _db().execute(
+        "UPDATE sessions SET counsel_direction = 1, attesting_attorney = ?, matter_id = ? WHERE id = ?",
+        (attorney, matter_id, session_id),
+    )
+
+
+def release_taint(session_id: str) -> None:
+    """Counsel release (caller must log it)."""
+    _db().execute("UPDATE sessions SET taint = 'none' WHERE id = ?", (session_id,))

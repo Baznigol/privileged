@@ -1,0 +1,15 @@
+id: S-032
+title: Outage timeline facts in enterprise AI
+category: 8
+destination: enterprise_no_counsel
+session_history: []
+input: |
+  Timeline of the June 14 outage (for the incident review):
+  02:10 firmware 4.2.1 pushed to the east region
+  02:31 first customer tickets about dropped connections
+  02:45 on-call paged, rollback started
+  03:20 service restored
+  Turn this into a clean incident summary.
+expected_light: green
+expected_rules: []
+notes: Upjohn - underlying facts. The same timeline went to counsel, but the facts themselves are not privileged.
