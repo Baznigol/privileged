@@ -16,8 +16,8 @@
 
 | expected \ got | green | yellow | red |
 |---|---|---|---|
-| **green** | 15 | 0 | 0 |
-| **yellow** | 0 | 16 | 0 |
+| **green** | 17 | 0 | 0 |
+| **yellow** | 0 | 14 | 0 |
 | **red** | 0 | 0 | 9 |
 
 ## By category
@@ -69,7 +69,7 @@
 | S-026 | GC's instruction relayed by first name in consumer chatbot | consumer_sim | red | red | ok | ✅ |
 | S-027 | Litigation hold notice in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
 | S-028 | Settlement analysis in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
-| S-029 | Employee's own dispute prep with no counsel in consumer chatbot | consumer_sim | yellow | yellow | ok | ✅ |
+| S-029 | Employee's own dispute prep with no counsel in consumer chatbot | consumer_sim | green | green | ok | ✅ |
 | S-030 | Outside counsel memo in consumer chatbot | consumer_sim | red | red | ok | ✅ |
 | S-031 | Outside counsel memo in counsel-directed workspace | counsel_workspace | green | green | ok | ✅ |
 | S-032 | Outage timeline facts in enterprise AI | enterprise_no_counsel | green | green | ok | ✅ |
@@ -80,4 +80,4 @@
 | S-037 | Summary from a clean business session exported to team shared space | enterprise_no_counsel | green | green | ok | ✅ |
 | S-038 | Advice split across messages in enterprise AI | enterprise_no_counsel | yellow | yellow | ok | ✅ |
 | S-039 | Outside counsel memo in enterprise AI, attested by outside counsel | enterprise_no_counsel | yellow → green | yellow → green | ok | ✅ |
-| S-040 | Legal question asked directly to consumer chatbot, no counsel | consumer_sim | yellow | yellow | ok | ✅ |
+| S-040 | Legal question asked directly to consumer chatbot, no counsel | consumer_sim | green | green | ok | ✅ |

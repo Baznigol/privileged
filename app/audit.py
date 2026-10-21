@@ -15,7 +15,7 @@ from app.models import Verdict
 COLUMNS = [
     "timestamp", "session_id", "destination_id", "light", "action_taken",
     "rule_ids", "element_scores", "attesting_attorney", "matter_id",
-    "redaction_applied", "content_sha256",
+    "redaction_applied", "override_reason", "content_sha256",
 ]
 
 
@@ -34,12 +34,13 @@ def log(
     matter_id: str | None = None,
     redaction_applied: bool = False,
     light: str | None = None,
+    override_reason: str | None = None,
 ) -> None:
     settings = get_settings()
     connect(settings.db_path).execute(
         """INSERT INTO audit_log (timestamp, session_id, destination_id, light, action_taken, rule_ids,
-           element_scores, attesting_attorney, matter_id, redaction_applied, content_sha256, raw_text)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           element_scores, attesting_attorney, matter_id, redaction_applied, content_sha256, raw_text, override_reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
             session_id,
@@ -53,6 +54,7 @@ def log(
             int(redaction_applied),
             sha256(text),
             text if settings.audit_raw_text_debug else None,
+            override_reason,
         ),
     )
 

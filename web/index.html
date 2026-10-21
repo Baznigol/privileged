@@ -43,6 +43,8 @@
     </div>
   </aside>
 
+  <div class="scrim" id="scrim" aria-hidden="true"></div>
+
   <!-- Main -->
   <main class="main">
     <header class="topbar">
@@ -60,7 +62,7 @@
       <div class="scroll" id="scroll">
         <div class="empty-state" id="empty-state">
           <h1>How can I help, Richard?</h1>
-          <p class="empty-sub">Every message is checked for privilege risk before it reaches the AI.</p>
+          <p class="empty-sub page-sub">Each message is screened for privilege risk before it reaches the AI.</p>
           <div class="examples" id="examples"></div>
           <div class="empty-links">
             <button class="btn primary" id="start-tour-empty">▶ Take the 2-minute guided tour</button>
@@ -71,7 +73,6 @@
       </div>
 
       <div class="composer-wrap" id="composer-wrap">
-        <div class="narration" id="narration" hidden></div>
         <div class="gate-panel" id="gate-panel" hidden></div>
         <form class="composer" id="composer" autocomplete="off">
           <label class="icon-btn round plus" title="Add a text file" aria-label="Add a text file">
@@ -98,7 +99,6 @@
           </button>
           </div>
         </form>
-        <p class="disclaimer">Risk triage only — not legal advice. Privilege determinations are made by counsel. Fictional data only.</p>
       </div>
     </section>
 
@@ -107,7 +107,7 @@
       <div class="audit-head">
         <div>
           <h2>Scenarios &amp; guided tour</h2>
-          <p class="muted">Click any scenario to replay it: the gate loads its prior chat turns, runs the message, and shows its reasoning step by step.</p>
+          <p class="page-sub">Replay any scenario in one click. The gate loads the earlier conversation, evaluates the message, and walks through its reasoning.</p>
         </div>
         <div class="audit-actions"><button class="btn ghost" id="close-scenarios">Back to chat</button></div>
       </div>
@@ -133,7 +133,7 @@
       <div class="audit-head">
         <div>
           <h2>Privilege log</h2>
-          <p class="muted">Every gate decision. Content is stored as a SHA-256 hash, never as raw text.</p>
+          <p class="page-sub">A record of every decision the gate makes. Message text is never stored; each entry keeps only a SHA-256 fingerprint.</p>
         </div>
         <div class="audit-actions">
           <button class="btn ghost" id="close-audit">Back to chat</button>
@@ -155,38 +155,69 @@
     <div class="drawer-body" id="drawer-body">
       <p class="muted">Start typing to see how the gate reads your message.</p>
     </div>
+    <p class="drawer-foot">Risk triage, not legal advice. Counsel makes privilege determinations.</p>
   </aside>
 </div>
 
 <!-- Yellow: review needed -->
-<dialog class="modal" id="yellow-modal">
-  <form method="dialog" class="modal-inner" id="yellow-form">
-    <div class="modal-title"><span class="badge yellow">! Review needed</span></div>
-    <p id="yellow-explanation"></p>
-    <div class="choice">
-      <h3>Attest counsel direction</h3>
-      <p class="muted small">Confirms a lawyer directed this use of AI (KV-01). Untested for AI; recorded in the privilege log.</p>
-      <div class="field-row">
-        <label>Attorney
-          <select id="attest-attorney"></select>
-        </label>
-        <label>Matter ID
-          <select id="attest-matter"></select>
-        </label>
+<dialog class="modal" id="yellow-modal" aria-labelledby="yellow-title">
+  <div class="modal-inner">
+    <div class="modal-head">
+      <div>
+        <span class="badge yellow">! Review needed</span>
+        <h2 id="yellow-title">Choose how to proceed</h2>
+      </div>
+      <button type="button" class="icon-btn" id="close-yellow" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p class="modal-expl" id="yellow-explanation"></p>
+    <div class="tour-hint" id="modal-tour-hint" hidden></div>
+
+    <section class="choice" id="choice-attest">
+      <div class="choice-head"><h3>Attest counsel direction</h3><span class="tag">Recommended</span></div>
+      <p class="choice-sub">Confirm a lawyer directed this use of AI. It upgrades this chat to protected and is recorded in the privilege log (KV-01; untested for AI).</p>
+      <div class="field-col">
+        <label for="attest-attorney">Attorney</label>
+        <select id="attest-attorney"></select>
+        <label for="attest-matter">Matter</label>
+        <select id="attest-matter"></select>
       </div>
       <p class="error" id="attest-error" hidden></p>
       <button type="button" class="btn primary" id="do-attest">Attest and send</button>
-    </div>
-    <div class="choice">
-      <h3>Apply the suggested redaction</h3>
+    </section>
+
+    <section class="choice" id="choice-switch" hidden>
+      <div class="choice-head"><h3>Use a protected workspace</h3><span class="tag">Recommended</span></div>
+      <p class="choice-sub">Attestation can't make a consumer or broadly shared tool confidential. Send this to the Counsel-directed workspace instead.</p>
+      <button type="button" class="btn primary" id="do-switch">Switch to Counsel-directed workspace and send</button>
+    </section>
+
+    <section class="choice" id="choice-override">
+      <h3>Send anyway</h3>
+      <p class="choice-sub">If you've checked and it isn't privileged, send it. Your reason is recorded in the privilege log.</p>
+      <div class="field-col">
+        <label for="override-reason">Reason</label>
+        <select id="override-reason"></select>
+      </div>
+      <button type="button" class="btn" id="do-override">Send anyway</button>
+    </section>
+
+    <section class="choice" id="choice-redact">
+      <h3>Remove the sensitive parts</h3>
       <pre class="redaction" id="yellow-redaction"></pre>
-      <button type="button" class="btn" id="do-redact">Use redacted text and re-check</button>
-    </div>
+      <p class="choice-sub" id="redact-note" hidden>Redaction would remove everything useful from this message, so it isn't offered.</p>
+      <button type="button" class="btn" id="do-redact">Use redacted text</button>
+    </section>
+
     <div class="modal-foot">
-      <button type="button" class="btn ghost" id="do-cancel">Cancel</button>
+      <button type="button" class="btn ghost" id="do-cancel">Cancel, don't send</button>
     </div>
-  </form>
+  </div>
 </dialog>
+
+<!-- Tour / scenario coach -->
+<aside class="coach" id="coach" hidden aria-live="polite"></aside>
 
 <div class="toast" id="toast" role="status" hidden></div>
 

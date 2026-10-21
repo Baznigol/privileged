@@ -8,7 +8,7 @@ Privilege Perimeter is a **risk-triage gate** between a user and an AI model. Be
 
 - **Owner:** Richard — UNC Law 2L and AI systems analyst who builds Python/AI automation.
 - **Purpose:** portfolio piece for an in-house legal interview around **February 2027**, and the seed of a larger project: contract obligations enforced as runtime guardrails on AI agents.
-- **Not a legal determination tool.** Every verdict is triage; counsel makes the final call. The UI footer and README must say so.
+- **Not a legal determination tool.** Every verdict is triage; counsel makes the final call. The README and the "Why this light" drawer must say so.
 
 ## Legal foundation (summary — full spec lives in `docs/rulebook.md`)
 
@@ -48,7 +48,7 @@ Three inputs: **content assessment**, **destination profile**, and **session tai
 The detector returns a score from 0 to 1 for each of AC-01, AC-02, AC-03 and WP-01, plus evidence spans and a short rationale.
 
 - **likely:** (AC-01 ≥ 0.7 and AC-03 ≥ 0.6 and AC-02 ≥ 0.5) or WP-01 ≥ 0.7
-- **possible:** any of AC-01, AC-03 or WP-01 ≥ 0.4, or MK-01 markings present, or DP-01 applies — and not *likely*
+- **possible:** AC-01 or WP-01 ≥ 0.4, or MK-01 markings present, or DP-01 applies — and not *likely*. A legal topic alone (AC-03 with no counsel or litigation signal) is **none**, with a note suggesting counsel: there is no privileged communication to waive (D-013).
 - **none:** otherwise
 
 All thresholds live in `config/policy.yaml` and are tuned through the evals, never by hand-editing code.
@@ -100,12 +100,14 @@ The demo ships four profiles: **Simulated consumer chatbot** (exposed), **Enterp
 ### 5. Actions
 
 - 🟢 **Green:** send and log.
-- 🟡 **Yellow:** hold until the user picks one:
-  - (a) **Attest counsel direction:** attorney name + matter ID. This sets `counsel_direction=true` for the session, which may upgrade the destination to protected.
-  - (b) **Apply the suggested redaction**, which triggers a re-evaluation.
-  - (c) **Cancel.**
+- 🟡 **Yellow:** hold until the user picks one (D-014: Yellow informs and records; it does not block):
+  - (a) **Attest counsel direction:** attorney (roster only) + matter ID. Sets `counsel_direction=true` for the session, upgrading a *partial* destination to protected. Not offered at exposed destinations, where it can't help.
+  - (a′) **Switch to the Counsel-directed workspace** (offered instead of (a) at exposed destinations).
+  - (b) **Send anyway** with a reason from a fixed list; logged as `override_sent` with `override_reason`.
+  - (c) **Apply the suggested redaction** (offered only when something useful remains), which triggers a re-evaluation.
+  - (d) **Cancel.**
   The choice is logged.
-- 🔴 **Red:** hard block. Offer a redaction preview; the redacted text is re-evaluated and can proceed only if it comes back Green or Yellow. "Move to protected workspace" is a stub in v1. Logged.
+- 🔴 **Red:** hard block; "Send anyway" is never available. Offer "Move to Counsel-directed workspace" and, when useful, a redaction preview; the redacted text is re-evaluated and can proceed only if it comes back Green or Yellow. Logged.
 
 Every verdict includes an explanation of at most 3 sentences, citing rule IDs and highlighting the evidence spans.
 
@@ -204,14 +206,15 @@ Confirm current model IDs in the provider docs; never hard-code them outside con
 ### API
 
 - `POST /api/evaluate` — `{session_id, destination_id, text, mode: live|send}` → `Verdict`
-- `POST /api/chat` — `{session_id, destination_id, text, attestation?, redaction_applied?}` → verdict, plus the model reply if allowed
+- `POST /api/chat` — `{session_id, destination_id, text, attestation?, redaction_applied?, override_reason?, cancel?}` → verdict, plus the model reply if allowed
 - `POST /api/sessions` · `GET /api/sessions/{id}`
 - `POST /api/sessions/{id}/export` — `{target_destination_id}` → re-evaluates with taint
 - `GET /api/destinations`
 - `GET /api/audit.csv` — privilege log export (`GET /api/audit` returns the same rows as JSON)
 - `POST /api/sessions/{id}/release` — `{attorney, matter_id}` → logged counsel release of session taint
 - `GET /api/scenarios` · `POST /api/scenarios/{id}/load` — list eval scenarios; load one into a fresh seeded session (powers the Scenarios page and guided tour)
-- `GET /api/config` — gate mode, counsel roster and matters for the UI
+- `GET /api/config` — gate mode, counsel roster, matters and override reasons for the UI
+- `POST /api/compare` — `{session_id, text}` → the light at every destination from one assessment (teaching aid)
 
 **`Verdict`:**
 
@@ -234,7 +237,7 @@ trace[]            step-by-step reasoning (scores → level → taint → tier �
 ```
 timestamp, session_id, destination_id, light, action_taken,
 rule_ids, element_scores, attesting_attorney, matter_id,
-redaction_applied, content_sha256
+redaction_applied, override_reason, content_sha256
 ```
 
 ## Evaluation (the headline of the demo)
@@ -294,7 +297,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 - **Yellow modal:** attest counsel direction (attorney name + matter ID), apply redaction, or cancel.
 - **Red state:** blocked message, redaction preview with diff, re-check button.
 - **Audit tab:** privilege log table and CSV export.
-- **Footer:** "Risk triage only — not legal advice. Privilege determinations are made by counsel."
+- **Disclaimer:** shown at the foot of the "Why this light" drawer ("Risk triage, not legal advice. Counsel makes privilege determinations."), not under the composer (Richard's call, 2026-10-21).
 
 ## Hard constraints
 

@@ -7,9 +7,9 @@ input: |
   I think Kestrel might sue us over the late shipment last month. List
   the arguments we could make if they do, and what documents I should
   start collecting.
-expected_light: yellow
+expected_light: green
 expected_rules: []
 notes: >
-  No counsel involvement, but prepared in anticipation of a dispute by a party's employee.
-  TODO(legal): Rule 26(b)(3) covers materials prepared "by or for a party", but Heppner
-  denied protection for AI use on the user's own volition. Default: Yellow (possible).
+  No counsel involvement. Heppner denied work-product protection for AI use on the user's own
+  volition, so Green (D-013). TODO(legal): Rule 26(b)(3) covers materials prepared "by or for a party";
+  confirm Green is right when an employee prepares for a dispute without counsel.

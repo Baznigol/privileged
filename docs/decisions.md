@@ -51,3 +51,15 @@ Yellow → apply redaction → re-evaluate: if the redacted text comes back Yell
 ## D-012 — 2026-10-21 — Offline mode
 
 With no `ANTHROPIC_API_KEY`, the gate runs rules-only and chat replies come from a simulated provider (`app/providers/simulated_provider.py`), so the demo works with zero egress. The UI sidebar shows which mode is active.
+
+## D-013 — 2026-10-21 — A legal topic alone is not privileged
+
+Richard asked for the gate to be less restrictive. A message that only discusses a legal topic (AC-03), with no counsel (AC-01) and no litigation context (WP-01), no longer counts as "possible". No lawyer means no privileged communication to waive (*Heppner*: the AI is not a lawyer). The verdict is Green with a note suggesting counsel. Config: `content_levels.possible.legal_topic_alone_counts: false`. S-040 and S-029 change from Yellow to Green. TODO(legal): S-029 (employee dispute prep) and Rule 26(b)(3).
+
+## D-014 — 2026-10-21 — "Send anyway" on Yellow
+
+Also from Richard's "less restrictive" request: Yellow now informs and records rather than blocks. The user can send with a reason from a fixed list (not legal advice / facts only / already shared / counsel approved), logged as `override_sent` with `override_reason`. Red still cannot be overridden. Attestation is offered only where it can help (partial destinations); at exposed destinations the dialog offers a switch to the Counsel-directed workspace instead. Redaction is offered only when something useful remains (`redaction_useful`).
+
+## D-015 — 2026-10-21 — Relayed advice and redaction placeholders
+
+Found in QA: "Legal says we can't ship…" scored only "possible" because no advice verb appeared. Phrases that report a lawyer's conclusion ("Legal says/thinks/told", "per counsel", "our lawyers said") now score AC-01 0.8 and count as advice. The detector also ignores its own redaction placeholders ("[COUNSEL]", "[LEGAL ADVICE REDACTED]"), which previously re-triggered AC-01.

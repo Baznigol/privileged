@@ -10,8 +10,10 @@ content_levels:
     ac02_min: 0.5
     wp01_min: 0.7
   possible:
-    # any of AC-01, AC-03, WP-01 at or above this, or MK-01 markings, or DP-01
+    # AC-01 or WP-01 at or above this, or MK-01 markings, or DP-01
     any_element_min: 0.4
+    # false: a legal topic (AC-03) with no counsel or litigation signal is not privileged (D-013)
+    legal_topic_alone_counts: false
 
 matrix:
   # content level -> destination tier -> light

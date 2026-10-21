@@ -66,6 +66,15 @@ BUSINESS_TERMS = [
     r"\bmodel\s+what\b", r"\bq[1-4]\b", r"\bannounce\b", r"\bquota\b",
 ]
 
+# Tokens our own redaction inserts; they must not count as privilege signals.
+PLACEHOLDER_RE = re.compile(r"\[(?:COUNSEL|LEGAL ADVICE REDACTED)\]")
+# Phrases that report what a lawyer concluded ("Legal says we can't…"): relayed advice, not a mere mention.
+RELAY_ADVICE_RE = re.compile(
+    r"\blegal\s+(?:says|said|thinks|advised|advises|told|recommends)\b"
+    r"|\b(?:our|the)\s+(?:lawyers?|attorneys?|counsel)\s+(?:says?|said|thinks?|advised|told|recommends?)\b"
+    r"|\b(?:per|according\s+to)\s+(?:legal|counsel|our\s+lawyers?)\b",
+    re.IGNORECASE,
+)
 EMAIL_RE = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
 HEADER_RE = re.compile(r"^(?:from|to|cc|bcc)\s*:", re.IGNORECASE | re.MULTILINE)
 BROAD_LIST_RE = re.compile(r"\b(?:all-?staff|all-?hands|everyone|sales-all|company-wide)\b", re.IGNORECASE)
@@ -165,6 +174,8 @@ def _third_party_domains(text: str, roster: Roster) -> list[EvidenceSpan]:
 
 def assess(text: str) -> ContentAssessment:
     roster = load_roster()
+    # Blank out redaction placeholders (same length, so evidence offsets still line up).
+    text = PLACEHOLDER_RE.sub(lambda m: " " * len(m.group(0)), text)
 
     counsel, counsel_in_header = _counsel_spans(text, roster)
     counsel = counsel + _first_name_spans(text, roster)
@@ -180,7 +191,7 @@ def assess(text: str) -> ContentAssessment:
     if counsel_in_header:
         ac01 = 0.9
     elif counsel:
-        ac01 = 0.8 if advice else 0.6
+        ac01 = 0.8 if advice or RELAY_ADVICE_RE.search(text) else 0.6
     else:
         ac01 = 0.0
 
@@ -190,7 +201,7 @@ def assess(text: str) -> ContentAssessment:
         ac03 = 0.85
     elif distinct_legal >= 2:
         ac03 = 0.65
-    elif advice and counsel:
+    elif (advice or RELAY_ADVICE_RE.search(text)) and counsel:
         ac03 = 0.6
     elif distinct_legal == 1:
         ac03 = 0.45
@@ -248,6 +259,13 @@ def assess(text: str) -> ContentAssessment:
 
 
 # ---- Redaction ----
+
+def redaction_is_useful(redacted: str) -> bool:
+    """False when only headers and placeholders would be left."""
+    body = [ln for ln in redacted.splitlines() if not HEADER_RE.match(ln) and not ln.lower().startswith("subject:")]
+    remaining = PLACEHOLDER_RE.sub("", " ".join(body))
+    return len(re.findall(r"[A-Za-z]{3,}", remaining)) >= 6
+
 
 def suggest_redaction(text: str) -> str:
     """Remove counsel identity, markings, and sentences carrying legal advice or litigation strategy."""

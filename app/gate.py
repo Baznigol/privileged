@@ -53,6 +53,31 @@ def turn_level(text: str, prior_user_turns: list[str]) -> Level:
     return Level.max(own, rules_level, window_level(prior_user_turns, text))
 
 
+def compare(
+    *,
+    text: str,
+    session_taint: Level,
+    counsel_direction: bool,
+    history_user_turns: list[str],
+) -> list[Verdict]:
+    """The same message judged against every destination, from one content assessment."""
+    from app.destinations import load_destinations
+
+    cfg = get_policy()
+    assessment, rules_level, error = assess_text(text, "live")
+    turns = history_user_turns[-cfg["session"]["context_window_turns"]:]
+    win = window_level(turns, text)
+    verdicts = []
+    for dest in load_destinations().values():
+        dest = with_counsel_direction(dest, counsel_direction)
+        verdicts.append(decide(
+            assessment=assessment, rules_level=rules_level, window_level=win, session_taint=session_taint,
+            dest=dest, tier=tier_for(dest), cfg=cfg, detector_error=error, mode="live",
+            gate_mode="full" if get_settings().llm_enabled else "rules_only",
+        ))
+    return verdicts
+
+
 def evaluate(
     *,
     text: str,
@@ -81,4 +106,5 @@ def evaluate(
     )
     if verdict.light.value != "green":
         verdict.suggested_redaction = rules.suggest_redaction(text)
+        verdict.redaction_useful = rules.redaction_is_useful(verdict.suggested_redaction)
     return verdict

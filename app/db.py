@@ -38,22 +38,37 @@ CREATE TABLE IF NOT EXISTS audit_log (
     matter_id TEXT,
     redaction_applied INTEGER NOT NULL DEFAULT 0,
     content_sha256 TEXT NOT NULL,
-    raw_text TEXT
+    raw_text TEXT,
+    override_reason TEXT
 );
 """
 
-_lock = threading.Lock()
-_conn: sqlite3.Connection | None = None
-_conn_path: Path | None = None
+_local = threading.local()
+_schema_lock = threading.Lock()
+_ready: set[Path] = set()
 
 
 def connect(path: Path) -> sqlite3.Connection:
-    """One shared connection per database path (the demo is single-process)."""
-    global _conn, _conn_path
-    with _lock:
-        if _conn is None or _conn_path != path:
-            _conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-            _conn.row_factory = sqlite3.Row
-            _conn.executescript(SCHEMA)
-            _conn_path = path
-        return _conn
+    """One connection per thread (FastAPI runs sync endpoints in a thread pool).
+
+    A single shared connection let concurrent requests interleave their reads, so a
+    request could receive another query's row. WAL mode lets readers and a writer coexist.
+    """
+    conns = getattr(_local, "conns", None)
+    if conns is None:
+        conns = _local.conns = {}
+    conn = conns.get(path)
+    if conn is None:
+        conn = sqlite3.connect(path, isolation_level=None, timeout=10)
+        conn.row_factory = sqlite3.Row
+        with _schema_lock:
+            if path not in _ready:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.executescript(SCHEMA)
+                # Older dev databases predate the override_reason column.
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(audit_log)")}
+                if "override_reason" not in cols:
+                    conn.execute("ALTER TABLE audit_log ADD COLUMN override_reason TEXT")
+                _ready.add(path)
+        conns[path] = conn
+    return conn

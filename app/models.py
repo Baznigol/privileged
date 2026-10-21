@@ -113,11 +113,20 @@ class Verdict(BaseModel):
     explanation: str
     required_action: Literal["none", "attest_or_redact", "blocked"]
     suggested_redaction: str | None = None
+    redaction_useful: bool = True  # False when redaction would leave nothing worth sending
     session_taint: Level
     detector_error: bool = False
     trace: list[str] = []  # step-by-step reasoning, for the Why drawer
     mode: Literal["live", "send", "export"] = "send"
     gate_mode: Literal["full", "rules_only"] = "rules_only"
+
+
+OVERRIDE_REASONS: dict[str, str] = {
+    "not_legal_advice": "This is not legal advice",
+    "facts_only": "It only contains facts",
+    "already_shared": "It is already public or shared outside the company",
+    "counsel_approved": "Counsel approved this use",
+}
 
 
 class Attestation(BaseModel):
@@ -140,6 +149,7 @@ class ChatRequest(BaseModel):
     text: str = Field(max_length=50_000)
     attestation: Attestation | None = None
     redaction_applied: bool = False
+    override_reason: Literal["not_legal_advice", "facts_only", "already_shared", "counsel_approved"] | None = None
     cancel: bool = False
 
 

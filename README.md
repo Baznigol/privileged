@@ -26,6 +26,7 @@ Not yet: a full-pipeline eval run with the Claude detector (needs an API key), t
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env            # add ANTHROPIC_API_KEY to enable the model; leave blank for offline mode
+python -m app.check_api         # confirms the key works (one short fictional sample)
 uvicorn app.main:app --reload   # http://localhost:8000
 pytest
 python -m evals.run_evals --rules-only

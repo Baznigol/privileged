@@ -106,3 +106,59 @@ def test_unknown_destination_is_404():
 
 def test_index_served():
     assert "Privilege Perimeter" in client.get("/").text
+
+
+def test_send_anyway_on_yellow_is_sent_and_logged_with_reason():
+    sid = _session()
+    res = _chat(sid, "enterprise_no_counsel", ADVICE, override_reason="not_legal_advice")
+    assert res["action_taken"] == "override_sent" and res["sent"] is True
+    row = client.get("/api/audit").json()[0]
+    assert row["action_taken"] == "override_sent" and row["override_reason"] == "not_legal_advice"
+
+
+def test_send_anyway_cannot_bypass_red():
+    sid = _session()
+    res = _chat(sid, "consumer_sim", ADVICE, override_reason="not_legal_advice")
+    assert res["verdict"]["light"] == "red" and res["sent"] is False
+
+
+def test_attestation_at_consumer_tool_does_not_clear_it():
+    sid = _session()
+    res = _chat(sid, "consumer_sim", "PRIVILEGED & CONFIDENTIAL\nLunch is at noon on Friday.",
+                attestation={"attorney": "Dana Ruiz", "matter_id": "BW-COM-2026-031"})
+    assert res["verdict"]["light"] == "yellow" and res["sent"] is False
+
+
+def test_compare_returns_every_destination_from_one_assessment():
+    sid = _session()
+    rows = client.post("/api/compare", json={"session_id": sid, "destination_id": "consumer_sim", "text": ADVICE}).json()
+    lights = {r["destination_id"]: r["light"] for r in rows}
+    assert lights == {"consumer_sim": "red", "enterprise_no_counsel": "yellow", "counsel_workspace": "green", "team_shared_space": "red"}
+
+
+def test_legal_question_without_counsel_is_green_with_a_note():
+    sid = _session()
+    v = client.post("/api/evaluate", json={"session_id": sid, "destination_id": "consumer_sim",
+                                           "text": "Can we legally terminate the reseller agreement for breach?", "mode": "send"}).json()
+    assert v["light"] == "green"
+    assert "no lawyer is involved" in v["explanation"]
+
+
+def test_relayed_advice_counts_as_likely():
+    sid = _session()
+    v = client.post("/api/evaluate", json={"session_id": sid, "destination_id": "consumer_sim",
+                                           "text": "Legal says we can't ship in the EU because it doesn't meet GDPR and we could face fines.", "mode": "send"}).json()
+    assert v["light"] == "red"
+
+
+def test_redaction_placeholders_are_not_privilege_signals():
+    sid = _session()
+    v = client.post("/api/evaluate", json={"session_id": sid, "destination_id": "consumer_sim",
+                                           "text": "From: [COUNSEL]\n[LEGAL ADVICE REDACTED] Please book the room for Tuesday.", "mode": "send"}).json()
+    assert v["light"] == "green"
+
+
+def test_empty_redaction_is_flagged_not_useful():
+    sid = _session()
+    res = _chat(sid, "consumer_sim", ADVICE)
+    assert res["verdict"]["redaction_useful"] is False

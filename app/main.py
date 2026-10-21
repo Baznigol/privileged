@@ -10,6 +10,7 @@ from app import audit, gate, taint
 from app.config import ROOT, get_legal_team, get_settings
 from app.destinations import get_destination, load_destinations, tier_for
 from app.models import (
+    OVERRIDE_REASONS,
     RULE_DESCRIPTIONS,
     ChatRequest,
     ChatResponse,
@@ -93,6 +94,7 @@ def config() -> dict:
         "attorneys": _attorneys(),
         "matters": get_legal_team().get("matters", []),
         "rules": RULE_DESCRIPTIONS,
+        "override_reasons": OVERRIDE_REASONS,
         "company": get_legal_team()["company"],
     }
 
@@ -124,6 +126,21 @@ def evaluate(req: EvaluateRequest) -> Verdict:
     return _evaluate_in_session(session, req.destination_id, req.text, req.mode)
 
 
+@app.post("/api/compare")
+def compare(req: EvaluateRequest) -> list[dict]:
+    """How this message would fare at every destination (for teaching; one assessment, no extra model calls)."""
+    session = _session_or_404(req.session_id)
+    verdicts = gate.compare(
+        text=req.text,
+        session_taint=session.taint,
+        counsel_direction=session.counsel_direction,
+        history_user_turns=taint.recent_user_turns(session, 10),
+    )
+    labels = {d.id: d.label for d in load_destinations().values()}
+    return [{"destination_id": v.destination_id, "label": labels[v.destination_id], "tier": v.destination_tier.value,
+             "light": v.light.value, "level": v.privilege_level.value} for v in verdicts]
+
+
 @app.post("/api/chat")
 def chat(req: ChatRequest) -> ChatResponse:
     session = _session_or_404(req.session_id)
@@ -144,12 +161,16 @@ def chat(req: ChatRequest) -> ChatResponse:
 
     verdict = _evaluate_in_session(session, req.destination_id, req.text, "send")
 
-    if verdict.light == Light.green or (verdict.light == Light.yellow and req.redaction_applied):
+    # Yellow can proceed after a redaction or an explicit, logged override; Red never can.
+    yellow_cleared = verdict.light == Light.yellow and (req.redaction_applied or req.override_reason)
+    if verdict.light == Light.green or yellow_cleared:
         action = "sent"
         if req.attestation and attestation_error is None:
             action = "attested_sent"
         elif req.redaction_applied:
             action = "redacted_sent"
+        elif req.override_reason and verdict.light == Light.yellow:
+            action = "override_sent"
     elif verdict.light == Light.yellow:
         action = "held"
     else:
@@ -164,6 +185,7 @@ def chat(req: ChatRequest) -> ChatResponse:
         attesting_attorney=session.attesting_attorney,
         matter_id=session.matter_id,
         redaction_applied=req.redaction_applied,
+        override_reason=req.override_reason if action == "override_sent" else None,
     )
 
     if not action.endswith("sent"):

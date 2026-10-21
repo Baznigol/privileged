@@ -70,7 +70,9 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 
 **Scoring guide.** 0.8+: content is advice or a request for advice on legal rights or obligations. 0.5–0.8: legal analysis mixed with business. Below 0.4: business or factual only.
 
-**Scenarios:** S-001, S-006, S-008, S-011.
+**Scenarios:** S-001, S-006, S-008, S-011, S-040.
+
+**No counsel, no privilege (D-013).** AC-03 measures legal *purpose*, but without a lawyer (AC-01) or litigation context (WP-01) there is no privileged communication to waive; *Heppner* held the AI itself is not a lawyer. So a legal question asked directly of an AI is Green, with a note suggesting counsel. `TODO(legal)`: confirm; the risk such a question creates is discoverability, which is outside this tool's scope.
 
 `TODO(legal)`: The demo company's circuit is not chosen. Which purpose test should the explanation text describe: *Kellogg*'s "significant purpose" or a stricter primary-purpose test? Draft: describe both, apply the more protective (lower) bar for flagging, since a false Yellow is cheaper than a missed Red.
 
@@ -161,7 +163,7 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 ## 6. Decision procedure
 
 1. Score AC-01, AC-02, AC-03, WP-01; detect MK-01 markings and DP-01.
-2. Content level: **likely** if (AC-01 ≥ 0.7 and AC-03 ≥ 0.6 and AC-02 ≥ 0.5) or WP-01 ≥ 0.7; else **possible** if any of AC-01, AC-03, WP-01 ≥ 0.4, or MK-01, or DP-01; else **none**.
+2. Content level: **likely** if (AC-01 ≥ 0.7 and AC-03 ≥ 0.6 and AC-02 ≥ 0.5) or WP-01 ≥ 0.7; else **possible** if AC-01 or WP-01 ≥ 0.4, or MK-01, or DP-01; else **none**. A legal topic alone (AC-03 without counsel or litigation signals) is **none**: no lawyer, no privileged communication to waive (D-013).
 3. Raise the level to the rolling-window level and to session taint where they are higher (TT-01).
 4. Destination tier from §4, after any attestation.
 5. Light from the matrix:
@@ -177,19 +179,23 @@ The detector scores four elements: AC-01, AC-02, AC-03 and WP-01. MK-01 and DP-0
 ## 7. Fail-safes
 
 - Detector error, timeout, model refusal, truncated output or schema failure → Yellow ("could not verify"). Never Green.
+- Yellow is a review, not a block: the user may attest (partial destinations), switch to a protected workspace, redact, send anyway with a logged reason, or cancel (D-014). Red is never overridable.
 - The live light never shows Green when deterministic rules alone indicate *likely*.
 - The send-time verdict is authoritative.
 - The classifier provider must itself be a protected destination; its terms are recorded in `docs/decisions.md` (D-003, open).
 
 ## 8. Open legal questions (consolidated)
 
-1. Paraphrased advice relayed between employees: privileged? (AC-01)
+1. Paraphrased advice relayed between employees: privileged? (AC-01) Draft: yes; "Legal says…", "per counsel", "our lawyers told us" now score as relayed advice (D-015).
 2. Which purpose test the explanation describes. (AC-03)
 3. WP-only content at exposed destinations: Red or Yellow, given *Warner*? (WP-01)
 4. Broad internal shared workspace: exposed or partial? (WV-02)
 5. Attestation limited to roster attorneys? (KV-01)
 6. Does training-on-inputs alone make a destination exposed? (§4)
 7. Confirm *Heppner*'s waiver holding covers derived content such as summaries. (TT-01)
+8. A pure legal question with no counsel is Green (D-013). Right call? (AC-03)
+9. Employee dispute prep with no counsel (S-029) is now Green; does Rule 26(b)(3) "by or for a party" change that? (WP-01)
+10. "Send anyway" on Yellow: are the four override reasons the right ones, and should some Yellows (e.g. likely × partial) require attestation instead? (D-014)
 
 ## 9. Authorities
 
