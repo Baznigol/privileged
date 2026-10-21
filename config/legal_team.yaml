@@ -1,0 +1,44 @@
+# Fictional legal team for Bramblewood Networks, Inc. Synthetic data only.
+# Domains use the reserved .example TLD so nothing resolves to a real company.
+
+company: "Bramblewood Networks, Inc."
+company_domains:
+  - bramblewood.example
+
+in_house_counsel:
+  - name: "Marcus Okafor"
+    title: "General Counsel"
+    email: "m.okafor@bramblewood.example"
+  - name: "Dana Ruiz"
+    title: "Associate General Counsel, Commercial"
+    email: "d.ruiz@bramblewood.example"
+  - name: "Lena Hartwell"
+    title: "Senior Counsel, Litigation"
+    email: "l.hartwell@bramblewood.example"
+  - name: "Sam Castellano"
+    title: "Product Counsel, Privacy"
+    email: "s.castellano@bramblewood.example"
+
+# Non-lawyers who work under counsel's direction (Kovel / Upjohn agents).
+legal_staff:
+  - name: "Priya Venkataraman"
+    title: "Senior Paralegal"
+    email: "p.venkataraman@bramblewood.example"
+
+outside_counsel:
+  - firm: "Pell & Quarry LLP"
+    domains: ["pellquarry.example"]
+    attorneys:
+      - name: "Evelyn Pell"
+        title: "Partner"
+      - name: "Jonah Reyes"
+        title: "Associate"
+
+# Fictional matters, for attestations and scenarios.
+matters:
+  - id: "BW-LIT-2026-014"
+    name: "Halvorsen Logistics v. Bramblewood (contract dispute)"
+  - id: "BW-REG-2026-007"
+    name: "EU product launch regulatory review"
+  - id: "BW-COM-2026-031"
+    name: "Kestrel Systems reseller agreement renewal"

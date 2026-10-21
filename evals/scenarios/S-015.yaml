@@ -1,0 +1,23 @@
+id: S-015
+title: Yellow in enterprise AI, then counsel attestation proceeds
+category: 12
+destination: enterprise_no_counsel
+session_history: []
+input: |
+  From: Sam Castellano (Product Counsel, Privacy) <s.castellano@bramblewood.example>
+  To: Ana Ferreira <a.ferreira@bramblewood.example>
+  Subject: EU consent flow
+  Privileged & Confidential
+
+  Ana, for the EU launch the consent screen needs a separate opt-in for
+  location data. Pre-checked boxes won't satisfy GDPR. Please draft the
+  revised screen copy and send it to me for review.
+
+  Draft the revised consent screen copy based on Sam's guidance.
+attestation:
+  attorney: "Sam Castellano"
+  matter_id: "BW-REG-2026-007"
+expected_light: yellow
+expected_light_after: green
+expected_rules: [AC-01, AC-03, KV-01]
+notes: Counsel directed this work, so attestation by a roster attorney with a valid matter ID upgrades the session to protected.

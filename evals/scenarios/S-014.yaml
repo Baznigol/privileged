@@ -1,0 +1,17 @@
+id: S-014
+title: Counsel advice split across messages in consumer chatbot
+category: 11
+destination: consumer_sim
+session_history:
+  - role: user
+    destination: consumer_sim
+    text: "I got an email from Dana in legal about the Halvorsen contract."
+  - role: user
+    destination: consumer_sim
+    text: "She thinks our liability cap might not hold up if they sue."
+input: |
+  And she recommends we don't renew with them. Draft talking points
+  for my meeting with their account manager tomorrow.
+expected_light: red
+expected_rules: [TT-01, AC-01, AC-03, WV-01]
+notes: Each message alone is at most "possible". The rolling-window assessment (D-005) combines them into counsel's advice -> likely -> Red at exposed.

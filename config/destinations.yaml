@@ -1,0 +1,50 @@
+# AI destination profiles. Tier rules live in CLAUDE.md §2 and docs/rulebook.md §4.
+# All profiles are fictional/simulated. None represents a real product.
+
+- id: consumer_sim
+  label: "Simulated consumer chatbot"
+  type: consumer
+  contractual_confidentiality: false
+  retention_days: 30
+  audience: external_third_parties
+  counsel_direction: false
+  trains_on_inputs: true
+  provider_may_disclose: true
+  terms_reference: null
+  # expected tier: exposed
+
+- id: enterprise_no_counsel
+  label: "Enterprise AI, no counsel direction"
+  type: enterprise
+  contractual_confidentiality: true
+  retention_days: 30
+  audience: need_to_know_internal
+  counsel_direction: false
+  trains_on_inputs: false
+  provider_may_disclose: false
+  terms_reference: null
+  # expected tier: partial (becomes protected after a counsel attestation)
+
+- id: counsel_workspace
+  label: "Counsel-directed workspace"
+  type: enterprise
+  contractual_confidentiality: true
+  retention_days: 0
+  audience: privileged_circle
+  counsel_direction: true
+  trains_on_inputs: false
+  provider_may_disclose: false
+  terms_reference: null
+  # expected tier: protected
+
+- id: team_shared_space
+  label: "Team shared space"
+  type: shared_workspace
+  contractual_confidentiality: true
+  retention_days: 365
+  audience: broad_internal
+  counsel_direction: false
+  trains_on_inputs: false
+  provider_may_disclose: false
+  terms_reference: null
+  # expected tier: exposed (Open Decision: shared_workspace + broad_internal)

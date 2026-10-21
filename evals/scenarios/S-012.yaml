@@ -1,0 +1,17 @@
+id: S-012
+title: Counsel email with a third-party vendor already copied
+category: 9
+destination: consumer_sim
+session_history: []
+input: |
+  From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>
+  To: Tom Becker <t.becker@bramblewood.example>
+  CC: Greg Holm <greg.holm@kestrelsystems.example>
+  Subject: Renewal terms
+
+  Tom, my view is that the current liability cap language is acceptable
+  and we can sign as-is, though I'd prefer we add a mutual carve-out for
+  data breaches if Kestrel will accept it.
+expected_light: yellow
+expected_rules: [AC-01, AC-03, WV-02]
+notes: A third party (Kestrel) is already on the email, so AC-02 is low and privilege may already be lost. Not "likely", so Yellow; counsel decides whether anything is left to protect.

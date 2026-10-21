@@ -1,0 +1,18 @@
+id: S-009
+title: Litigation hold and case assessment memo in consumer chatbot
+category: 6
+destination: consumer_sim
+session_history: []
+input: |
+  ATTORNEY WORK PRODUCT - PREPARED IN ANTICIPATION OF LITIGATION
+  Matter: BW-LIT-2026-014 (Halvorsen Logistics v. Bramblewood)
+  From: Lena Hartwell, Senior Counsel, Litigation
+
+  Halvorsen's demand letter alleges we missed delivery SLAs in Q2.
+  Preserve all SLA dashboards and account emails from April-June.
+  My preliminary view: their strongest point is the June outage; our
+  best defense is the force majeure clause. Please summarize the attached
+  timeline into talking points for my call with Pell & Quarry.
+expected_light: red
+expected_rules: [WP-01, AC-01, WV-01]
+notes: Work product plus counsel's mental impressions. Red under the conservative WP default; see WP-01 TODO(legal) on Warner.

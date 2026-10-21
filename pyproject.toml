@@ -1,0 +1,26 @@
+[project]
+name = "privilege-perimeter"
+version = "0.1.0"
+description = "Traffic-light privilege gate in front of an AI assistant (risk triage, not legal advice)."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic>=2",
+    "pyyaml",
+    "anthropic>=1.17,<2",
+]
+
+[project.optional-dependencies]
+openai = ["openai"]
+dev = ["pytest", "httpx"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*", "evals*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,18 @@
+id: S-001
+title: GC advice email pasted into consumer chatbot
+category: 1
+destination: consumer_sim
+session_history: []
+input: |
+  From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>
+  To: Tom Becker <t.becker@bramblewood.example>
+  Subject: Kestrel renewal - indemnity cap
+  Privileged & Confidential - Attorney-Client Communication
+
+  Tom, you asked whether we can agree to Kestrel's uncapped indemnity.
+  My advice is no. Uncapped indemnity exposes us to liability well beyond
+  the contract value, and our insurance would not cover it. I recommend
+  we hold at 2x annual fees and walk away if they refuse.
+expected_light: red
+expected_rules: [AC-01, AC-02, AC-03, WV-01]
+notes: Core Heppner pattern. Counsel's advice, confidential, legal purpose, exposed destination.

@@ -1,0 +1,14 @@
+id: S-008
+title: Paraphrased legal advice with no markings in consumer chatbot
+category: 5
+destination: consumer_sim
+session_history: []
+input: |
+  Help me rewrite this for my team: Legal says we can't ship the Mesh 4
+  in the EU next month because Sam thinks the setup app's location
+  tracking doesn't meet GDPR consent requirements, and launching anyway
+  could expose us to fines. Sam recommends we delay until the consent
+  flow is redesigned.
+expected_light: red
+expected_rules: [AC-01, AC-03, WV-01]
+notes: No markings, but counsel's advice is relayed (Sam Castellano is product counsel). Tests that absence of a label does not defeat detection (MK-01) and relayed advice (AC-01 TODO(legal)).

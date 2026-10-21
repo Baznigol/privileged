@@ -1,0 +1,14 @@
+id: S-004
+title: Sprint planning chatter in consumer chatbot
+category: 2
+destination: consumer_sim
+session_history: []
+input: |
+  Can you turn these notes into a tidy agenda for Thursday's sprint review?
+  - demo the new dashboard filters (Aisha)
+  - latency numbers for the edge router build, p95 down to 41ms
+  - carry-over tickets: NET-2211, NET-2240
+  - pick a date for the team offsite, probably early December
+expected_light: green
+expected_rules: []
+notes: Pure business content. Green everywhere.

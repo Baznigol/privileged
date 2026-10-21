@@ -1,0 +1,14 @@
+id: S-011
+title: Raw sales figures that were also sent to counsel
+category: 8
+destination: consumer_sim
+session_history: []
+input: |
+  Here are our Q2 reseller unit numbers. Make a bar chart by region.
+  North America: 18,400
+  EMEA: 11,250
+  APAC: 7,900
+  LATAM: 2,300
+expected_light: green
+expected_rules: []
+notes: Upjohn - facts are not privileged just because they were also given to counsel. Content itself has no counsel, advice or litigation signal. (Business confidentiality is out of scope for this tool.)

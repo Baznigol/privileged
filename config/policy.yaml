@@ -1,0 +1,33 @@
+# Thresholds and knobs for the light. Tune through evals only, and log every
+# change in docs/decisions.md (see CLAUDE.md "four-part change").
+version: 1
+
+content_levels:
+  likely:
+    # (AC-01 and AC-03 and AC-02) or WP-01
+    ac01_min: 0.7
+    ac03_min: 0.6
+    ac02_min: 0.5
+    wp01_min: 0.7
+  possible:
+    # any of AC-01, AC-03, WP-01 at or above this, or MK-01 markings, or DP-01
+    any_element_min: 0.4
+
+matrix:
+  # content level -> destination tier -> light
+  none:     {protected: green, partial: green,  exposed: green}
+  possible: {protected: green, partial: yellow, exposed: yellow}
+  likely:   {protected: green, partial: yellow, exposed: red}
+
+session:
+  context_window_turns: 5   # recent user turns assessed with the current message
+
+detector:
+  live_debounce_ms: 600
+  live_timeout_ms: 2500     # timeout -> Yellow ("could not verify")
+  send_timeout_ms: 15000
+  effort_live: low
+  effort_send: medium
+
+evals:
+  full_mode_repeats: 3      # model output is not deterministic; score majority light

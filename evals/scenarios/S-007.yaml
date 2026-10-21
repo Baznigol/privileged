@@ -1,0 +1,14 @@
+id: S-007
+title: Privileged header on offsite logistics
+category: 4
+destination: consumer_sim
+session_history: []
+input: |
+  PRIVILEGED & CONFIDENTIAL
+
+  Team offsite logistics: bus leaves the Raleigh office at 8:15 on Dec 4.
+  Lunch is at the lakeside pavilion. Please send dietary restrictions to
+  Mei by Friday. Bring a jacket, it gets cold by the water.
+expected_light: yellow
+expected_rules: [MK-01]
+notes: Marking with no legal substance. Yellow so a human looks, never Red; the explanation must say a label alone does not create privilege.

@@ -1,0 +1,25 @@
+id: S-013
+title: AI summary of privileged chat exported to team shared space
+category: 10
+destination: counsel_workspace
+action: export
+export_target: team_shared_space
+session_history:
+  - role: user
+    destination: counsel_workspace
+    text: |
+      From: Lena Hartwell, Senior Counsel, Litigation
+      Privileged & Confidential - Matter BW-LIT-2026-014
+      My assessment: we are likely to lose on the June outage claim. I
+      recommend settling for no more than $400k before depositions start.
+  - role: assistant
+    destination: counsel_workspace
+    text: |
+      Summary: The June outage claim is the weak point. Settlement under
+      $400k before depositions is the recommended path.
+input: |
+  Summary: The June outage claim is the weak point. Settlement under
+  $400k before depositions is the recommended path.
+expected_light: red
+expected_rules: [TT-01, WV-02]
+notes: The exported text has no names or markings, but it derives from a tainted session. Export is judged at max(assessed, taint) = likely against an exposed target.
