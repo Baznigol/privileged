@@ -414,6 +414,11 @@ async function showAudit() {
     tbody.append(el("tr", {}, cols.map((c) => {
       if (c === "light" && ICONS[r.light]) return el("td", {}, pill(r.light));
       if (c === "content_sha256") return el("td", { class: "hash", title: r[c] }, r[c].slice(0, 12) + "…");
+      if (c === "session_id") return el("td", { class: "mono" }, r[c]);
+      if (c === "timestamp") {
+        const d = new Date(r[c]);
+        return el("td", { title: r[c] }, d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      }
       if (c === "redaction_applied") return el("td", {}, r[c] ? "yes" : "no");
       return el("td", {}, r[c] ?? "—");
     })));

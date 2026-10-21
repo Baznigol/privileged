@@ -27,6 +27,15 @@ app = FastAPI(title="Privilege Perimeter")
 WEB_DIR = ROOT / "web"
 
 
+@app.middleware("http")
+async def revalidate_static(request, call_next):
+    """Browsers revalidate the test bench files on each load, so UI updates show up without a hard refresh."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 def _session_or_404(session_id: str) -> Session:
     try:
         return taint.get_session(session_id)
