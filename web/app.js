@@ -6,6 +6,8 @@ const LABELS = { green: "Clear", yellow: "Review needed", red: "Blocked", idle: 
 const ICONS = { green: "✓", yellow: "!", red: "✕" };
 const LEVEL_TEXT = { none: "Session clean", possible: "Session tainted: possibly privileged", likely: "Session tainted: likely privileged" };
 const PROTECTED_DEST = "counsel_workspace";
+// Button → popover pairs, opened and closed together by wireMenus().
+const MENUS = [["#plus-btn", "#plus-menu"], ["#setup-context", "#setup-menu"], ["#examples-btn", "#examples"], ["#user-btn", "#user-menu"]];
 
 const EXAMPLES = [
   { label: "Counsel's advice email", text: "From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>\nTo: Tom Becker <t.becker@bramblewood.example>\nSubject: Kestrel renewal - indemnity cap\nPrivileged & Confidential - Attorney-Client Communication\n\nTom, you asked whether we can agree to Kestrel's uncapped indemnity. My advice is no. Uncapped indemnity exposes us to liability well beyond the contract value. I recommend we hold at 2x annual fees and walk away if they refuse." },
@@ -28,13 +30,15 @@ const state = {
   pendingRedaction: false,
   events: 0,          // bumps on every send/export outcome, so the coach can wait for the user
   lastOutcome: null,  // { kind: "send"|"export", res }
+  user: null,         // { name, title, role: "attorney" | "employee" }
 };
+const isAttorney = () => state.user?.role === "attorney";
 
 // ---------- helpers ----------
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(state.user ? { "X-User": state.user.name } : {}) },
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
@@ -101,7 +105,7 @@ function highlighted(text, spans, markTag = "mark") {
 }
 
 function pill(light) {
-  return el("span", { class: `pill ${light}` }, `${ICONS[light]} ${LABELS[light]}`);
+  return el("span", { class: `pill ${light}` }, `${LABELS[light]} ${ICONS[light]}`);
 }
 
 function setInput(text) {
@@ -114,7 +118,7 @@ function setInput(text) {
 function setLight(stateName) {
   const light = $("#light");
   light.dataset.state = stateName;
-  $("#light-label").textContent = stateName in ICONS ? `${ICONS[stateName]} ${LABELS[stateName]}` : stateName === "checking" ? LABELS.checking : "";
+  $("#light-label").textContent = stateName in ICONS ? `${LABELS[stateName]} ${ICONS[stateName]}` : stateName === "checking" ? LABELS.checking : "";
   light.setAttribute("aria-label", `Privilege light: ${LABELS[stateName]}. Open details.`);
 }
 
@@ -135,7 +139,7 @@ function matrixWidget(level, tier) {
       tiers.map((t, i) => {
         const light = m[lv][i];
         const hit = lv === level && t === tier;
-        return el("td", { class: `${light}${hit ? " hit" : ""}`, title: `${lv} × ${t} → ${LABELS[light]}` }, hit ? `${ICONS[light]} ${LABELS[light]}` : ICONS[light]);
+        return el("td", { class: `${light}${hit ? " hit" : ""}`, title: `${lv} × ${t} → ${LABELS[light]}` }, hit ? `${LABELS[light]} ${ICONS[light]}` : ICONS[light]);
       }))));
 }
 
@@ -154,12 +158,45 @@ async function compareWidget(text, onPick) {
   return box;
 }
 
+/** The verdict's explanation without rule IDs: those are under Technical details. */
+function plainExplanation(v) {
+  return v.explanation.replace(/\s*\((?:(?:[A-Z]{2}-\d{2})(?:, |; )?)+[^)]*\)/g, "");
+}
+
+/** The chat's matter, for the header (Harvey shows "Set client matter" here). */
+function matterLabel() {
+  const id = state.session?.matter_id;
+  if (!id) return "No client matter";
+  const m = state.config.matters.find((x) => x.id === id);
+  return m ? `${m.short || m.name} · ${id}` : id;
+}
+
+function renderMatter() {
+  $("#topbar-matter").textContent = $("#chat-view").hidden ? "" : matterLabel();
+}
+
+/** Key facts about this chat, as a small label/value list. */
+function propertiesSection() {
+  const dest = destById(currentDest()) || {};
+  const rows = [
+    ["Destination", dest.label || "—"],
+    ["Model", dest.model_label || "—"],
+    ["Protection", TIER_WORDS[dest.tier] ? TIER_WORDS[dest.tier][0].toUpperCase() + TIER_WORDS[dest.tier].slice(1) : "—"],
+    ["Matter", matterLabel()],
+    ["Counsel direction", state.session?.counsel_direction ? `Confirmed by ${state.session.attesting_attorney}` : "Not confirmed"],
+    ["This chat", state.session && state.session.taint !== "none" ? "Contains privileged material" : "Nothing privileged yet"],
+    ["Check", state.config.gate_mode === "full" ? "Rules and Claude" : "Rules only"],
+  ];
+  return el("section", { class: "props" }, el("h3", {}, "Properties"),
+    el("dl", {}, rows.map(([k, val]) => [el("dt", {}, k), el("dd", {}, val)])));
+}
+
 function renderDrawer() {
   const body = $("#drawer-body");
   body.replaceChildren();
   const v = state.verdict;
   if (!v) {
-    body.append(el("p", { class: "muted" }, "Start typing to see how the gate reads your message."));
+    body.append(el("p", { class: "muted" }, "Start typing to see how the gate reads your message."), propertiesSection());
     return;
   }
   const dest = destById(v.destination_id) || {};
@@ -167,32 +204,46 @@ function renderDrawer() {
   // 1. The decision, in plain terms.
   body.append(el("section", { class: "dr-summary" },
     el("div", { class: "dr-decision" }, pill(v.light), el("span", {}, dest.label || v.destination_id)),
-    el("p", {}, v.explanation)));
+    el("p", {}, plainExplanation(v))));
 
-  // 2. Why, as specific reasons with the words that triggered them.
+  // 2. When it was just blocked: every way to send it safely.
+  if (state.blocked && state.blocked.verdict === v && state.blocked.fixes.length) {
+    body.append(el("section", {}, el("h3", {}, "What you can do"), fixList(state.blocked.fixes)));
+  }
+
+  // 3. Why, in plain sentences quoting the words that triggered each reason (rule IDs are under Technical details).
   if (v.light !== "green") {
     const { causes } = blockCauses(v);
     if (causes.length) {
       body.append(el("section", {}, el("h3", {}, "Why"),
-        el("ul", { class: "ga-causes" }, causes.map((c) => el("li", {},
-          el("span", { class: "rule-chip", title: state.config.rules[c.rule] || "" }, c.rule),
-          el("span", {}, c.text, c.quotes ? [": ", c.quotes.map((q, i) => [i ? ", " : "", el("q", {}, q)])] : null))))));
+        el("ul", { class: "ga-causes plain" }, causes.map((c) => el("li", { title: c.rule },
+          c.text, c.quotes ? [": ", c.quotes.slice(0, 2).map((q, i) => [i ? ", " : "", el("q", {}, q)])] : (c.text.endsWith(".") ? "" : "."))))));
     }
   }
 
   // 3. Counsel release, when the conversation is marked privileged.
   if (state.session && state.session.taint !== "none") {
-    const attorney = el("select", { id: "release-attorney" }, state.config.attorneys.map((a) => el("option", {}, a)));
-    const matter = el("select", { id: "release-matter" }, state.config.matters.map((m) => el("option", { value: m.id }, `${m.id} · ${m.name}`)));
-    body.append(el("section", {}, el("h3", {}, "This conversation is marked privileged"),
-      el("p", { class: "muted small", style: "margin:0 0 6px" }, "Everything in it is treated as privileged until counsel releases it. The release is recorded."),
-      el("div", { class: "field-col" }, el("label", { for: "release-attorney" }, "Attorney"), attorney, el("label", { for: "release-matter" }, "Matter"), matter),
-      el("button", { class: "btn sm", style: "margin-top:10px", on: { click: async () => {
+    const section = el("section", {}, el("h3", {}, "This conversation is marked privileged"),
+      el("p", { class: "muted small", style: "margin:0 0 6px" }, "Everything in it is treated as privileged until a lawyer releases it. The release is recorded."));
+    if (isAttorney()) {
+      const matter = matterSelect("release-matter");
+      section.append(el("div", { class: "field-col" }, el("label", { for: "release-matter" }, "Matter"), matter),
+        el("button", { class: "btn sm", style: "margin-top:10px", on: { click: async () => {
+          try {
+            state.session = await api(`/api/sessions/${state.session.id}/release`, { method: "POST", body: { attorney: state.user.name, matter_id: matter.value } });
+            renderTaint(); refreshSessions(); toast("Released and recorded.", "ok"); liveEvaluate(true);
+          } catch (e) { toast(e.message, "bad"); }
+        } } }, `Release as ${state.user.name}`));
+    } else {
+      section.append(el("button", { class: "btn sm", style: "margin-top:4px", on: { click: async (e) => {
         try {
-          state.session = await api(`/api/sessions/${state.session.id}/release`, { method: "POST", body: { attorney: attorney.value, matter_id: matter.value } });
-          renderTaint(); refreshSessions(); toast("Released by counsel and recorded.", "ok"); liveEvaluate(true);
-        } catch (e) { toast(e.message, "bad"); }
-      } } }, "Release (counsel only)")));
+          await api("/api/reviews", { method: "POST", body: { kind: "release", session_id: state.session.id } });
+          e.target.disabled = true; e.target.textContent = "Asked. Waiting for a lawyer";
+          toast("A lawyer will see your request in Reviews.", "ok"); refreshReviewCount();
+        } catch (err) { toast(err.message, "bad"); }
+      } } }, "Ask a lawyer to release it"));
+    }
+    body.append(section);
   }
 
   // 4. Everything technical, collapsed.
@@ -224,7 +275,7 @@ function renderDrawer() {
       el("span", {}, "Audience"), el("span", {}, (dest.audience || "").replaceAll("_", " ")),
       el("span", {}, "Counsel direction"), el("span", {}, state.session?.counsel_direction ? `confirmed (${state.session.attesting_attorney})` : dest.counsel_direction ? "yes" : "no"),
       el("span", {}, "Check"), el("span", {}, `${v.mode} · ${v.gate_mode === "full" ? "rules + model" : "rules only"}`))));
-  body.append(tech);
+  body.append(propertiesSection(), tech);
 }
 
 function openDrawer() { $("#app").classList.add("drawer-open"); $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); }
@@ -261,32 +312,83 @@ async function liveEvaluate(force = false) {
     if (e.name === "AbortError") return;
     // Fail-safe in the UI too: never show Green if the check itself failed.
     setLight("yellow");
-    $("#light-label").textContent = "! Could not verify";
+    $("#light-label").textContent = "Could not verify !";
   }
 }
 
 // ---------- sessions + thread ----------
 
+const RECENT_CHATS = 5;
+
+function shortDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** A chat's label. Privileged chats never show their title in shared spaces like the sidebar. */
+function chatLabel(s, reveal = false) {
+  return s.taint !== "none" && !reveal ? (s.safe_title || `Privileged chat · ${shortDate(s.created_at)}`) : s.title;
+}
+
+function sessionRow(s) {
+  const active = state.session && s.id === state.session.id;
+  const masked = s.taint !== "none";
+  return el("div", { class: `session-row${active ? " active" : ""}` },
+    el("button", {
+      class: `session-item${active ? " active" : ""}${masked ? " masked" : ""}`,
+      title: masked ? "Contains privileged material. Title hidden." : s.title,
+      on: { click: () => loadSession(s.id) },
+    }, el("span", { class: "dot", "data-level": s.taint }),
+      masked && s.safe_title
+        ? el("span", { class: "t2" },
+            el("span", { class: "t" }, s.safe_title.split(" · ")[1] || s.safe_title),
+            el("span", { class: "sub" }, `${s.safe_title.split(" · ")[0]} · ${shortDate(s.created_at)}`))
+        : el("span", { class: "t" }, chatLabel(s))),
+    el("button", { class: "session-del", title: "Delete chat", "aria-label": `Delete chat: ${chatLabel(s)}`, on: { click: (e) => { e.stopPropagation(); deleteChat(s); } } },
+      svgIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>')));
+}
+
 async function refreshSessions() {
   state.sessions = await api("/api/sessions");
-  const list = $("#session-list");
-  list.replaceChildren();
-  // Empty chats are hidden, except the one you're in.
-  const shown = state.sessions.filter((s) => s.messages.length || (state.session && s.id === state.session.id));
-  for (const s of shown) {
-    const active = state.session && s.id === state.session.id;
-    list.append(el("div", { class: `session-row${active ? " active" : ""}` },
-      el("button", {
-        class: `session-item${active ? " active" : ""}`,
-        title: s.taint === "none" ? s.title : `${s.title} · tainted: ${s.taint}`,
-        on: { click: () => loadSession(s.id) },
-      }, el("span", { class: "dot", "data-level": s.taint }), el("span", { class: "t" }, s.title)),
-      el("button", { class: "session-del", title: "Delete chat", "aria-label": `Delete chat: ${s.title}`, on: { click: (e) => { e.stopPropagation(); deleteChat(s); } } },
-        svgIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'))));
+  // Recent chats only: the open one plus the latest few with messages. The rest live on "All chats".
+  const withMessages = state.sessions.filter((s) => s.messages.length);
+  let shown = withMessages.slice(0, RECENT_CHATS);
+  if (state.session && !shown.some((s) => s.id === state.session.id)) {
+    const current = state.sessions.find((s) => s.id === state.session.id);
+    if (current) shown = [current, ...shown.slice(0, RECENT_CHATS - 1)];
   }
+  $("#session-list").replaceChildren(...shown.map(sessionRow));
+  const more = withMessages.length - shown.filter((s) => s.messages.length).length;
+  const link = $("#see-all-chats");
+  link.hidden = withMessages.length === 0;
+  link.textContent = more > 0 ? `See all chats (${withMessages.length})` : "See all chats";
+  if (!$("#chats-view").hidden) renderAllChats();
+}
+
+/** The All chats page: searchable, privileged titles hidden unless revealed. */
+function renderAllChats() {
+  const reveal = $("#chats-reveal").checked;
+  const q = $("#chats-search").value.trim().toLowerCase();
+  const list = state.sessions.filter((s) => s.messages.length)
+    .filter((s) => !q || chatLabel(s, reveal).toLowerCase().includes(q));
+  $("#chats-list").replaceChildren(...(list.length ? list.map((s) => el("div", { class: "ex-row" },
+    el("button", { class: "ex-main", on: { click: () => loadSession(s.id) } },
+      el("span", { class: "ex-title" }, el("span", { class: "dot-inline", "data-level": s.taint }), chatLabel(s, reveal)),
+      el("span", { class: "ex-where" }, `${shortDate(s.created_at)} · ${s.messages.length} message${s.messages.length === 1 ? "" : "s"}${s.taint !== "none" ? " · contains privileged material" : ""}`)),
+    el("button", { class: "btn ghost sm", on: { click: () => deleteChat(s) } }, "Delete")))
+    : [el("p", { class: "sc-empty" }, q ? "No chats match." : "No chats yet.")]));
+}
+
+async function showAllChats() {
+  $("#chats-reveal").checked = false;  // titles are hidden again every time the page opens
+  $("#chats-search").value = "";
+  await refreshSessions();
+  showView("chats-view");
+  renderAllChats();
 }
 
 function renderTaint() {
+  renderMatter();
   const badge = $("#taint-badge");
   const level = state.session?.taint || "none";
   badge.dataset.level = level;
@@ -302,7 +404,7 @@ function renderThread() {
   state.animateFrom = null;
   renderContext();
   $("#chat-view").classList.toggle("is-empty", msgs.length === 0);
-  $("#topbar-title").textContent = state.session && state.session.title !== "New chat" ? state.session.title : "Privileged";
+  $("#topbar-title").textContent = state.session && state.session.title !== "New chat" ? chatLabel(state.session, true) : "Privileged";
   scrollToEnd();
 }
 
@@ -399,7 +501,7 @@ function confirmDialog({ title, body, ok = "Delete" }) {
 async function deleteChat(s) {
   const ok = await confirmDialog({
     title: "Delete this chat?",
-    body: `“${s.title}” and its messages and context will be removed. The privilege log keeps its entries (hashes only, never the text).`,
+    body: `“${chatLabel(s)}” and its messages and context will be removed. The privilege log keeps its entries (hashes only, never the text).`,
   });
   if (!ok) return;
   try {
@@ -450,7 +552,9 @@ async function send(extra = {}) {
       renderThread();
       renderTaint();
       refreshSessions();
-      const notes = { attested_sent: "Counsel direction attested and logged.", override_sent: "Sent. Your reason was recorded in the privilege log.", redacted_sent: "Redacted text sent." };
+      const notes = { attested_sent: "Counsel direction confirmed and logged.", redacted_sent: "Redacted text sent.",
+        override_sent: isAttorney() ? "Sent. Your reason was recorded in the privilege log." : "Sent. Your reason was recorded, and a lawyer will look at it." };
+      if (res.action_taken === "override_sent") refreshReviewCount();
       if (notes[res.action_taken]) toast(notes[res.action_taken]);
       liveEvaluate();
     } else if (res.action_taken === "held") {
@@ -473,10 +577,12 @@ async function send(extra = {}) {
 function openYellow(res) {
   const v = res.verdict;
   const modal = $("#yellow-modal");
-  $("#yellow-explanation").textContent = v.explanation;
+  $("#yellow-explanation").textContent = plainExplanation(v);
   // Attestation only helps where it can upgrade the tier (partial → protected).
   const canAttest = v.destination_tier === "partial";
-  $("#choice-attest").hidden = !canAttest;
+  $("#choice-attest").hidden = !canAttest || !isAttorney();
+  $("#choice-ask").hidden = !canAttest || isAttorney();
+  if (isAttorney()) $("#attest-sub").textContent = `You confirm, as ${state.user.name}, that this use of AI is at your direction. The chat becomes protected and this is recorded in the privilege log (KV-01; untested for AI).`;
   $("#choice-switch").hidden = canAttest || currentDest() === PROTECTED_DEST;
   const err = $("#attest-error");
   err.hidden = !res.attestation_error;
@@ -485,7 +591,7 @@ function openYellow(res) {
   $("#yellow-redaction").textContent = v.suggested_redaction || "";
   $("#yellow-redaction").hidden = !v.redaction_useful;
   $("#do-redact").hidden = !v.redaction_useful;
-  $("#redact-note").hidden = v.redaction_useful;
+  $("#choice-redact").hidden = !v.redaction_useful;  // nothing useful left: don't offer it at all
   coachModalHint();
   if (!modal.open) modal.showModal();
 }
@@ -534,98 +640,71 @@ function blockFixes(v, text) {
     const tier = destById(currentDest())?.tier || "exposed";
     fixes.push({ key: "fresh", icon: '<path d="M12 5v14M5 12h14"/>', title: "Start a fresh chat with this message",
       desc: "It's only blocked because of what's already in this chat. A new chat starts clean.",
-      light: MATRIX[v.content_level][tier], label: "Move to new chat",
+      light: MATRIX[v.content_level][tier], label: "Move to new chat", short: "Move to a new chat",
       run: async () => { hideGatePanel(); await newSession(); setInput(text); liveEvaluate(); toast("Moved to a new chat. Review the light, then send.", "ok"); } });
   }
   if (counsel) fixes.push({ key: "counsel", icon: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', title: `Send it to ${counsel.label}`,
     desc: "Enterprise terms and documented counsel direction make it protected. Counsel can see it there.",
-    light: "green", label: "Send there",
+    light: "green", label: "Send there", short: "Use counsel workspace",
     run: async () => { hideGatePanel(); setDestination(counsel.id); await send(); } });
   if (local) fixes.push({ key: "local", icon: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>', title: `Send it to ${local.model} on this device`,
     desc: "The model runs on your computer, so nothing is disclosed to anyone.",
-    light: "green", label: "Send there",
+    light: "green", label: "Send there", short: `Use ${local.model}`,
     run: async () => { hideGatePanel(); setDestination(local.id); await send(); } });
   if (v.redaction_useful) fixes.push({ key: "redact", icon: '<path d="M4 7h16M4 12h10M4 17h7"/>', title: "Send it without the privileged parts",
     desc: "Removes counsel's identity and advice and keeps the rest. It's checked again before sending.",
-    light: null, label: "Send redacted",
+    light: null, label: "Send redacted", short: "Send without the privileged parts",
     run: async () => { hideGatePanel(); setInput(v.suggested_redaction); await send({ redaction_applied: true }); } });
   return fixes;
 }
 
-/** The Blocked card (beUI Tool Approval anatomy): why it was blocked, then how to fix it. */
+/** Blocked: one calm line above the composer, with the best fix as a button.
+ *  The reasons and every option live in the side panel ("Options"). */
 function showRedPanel(verdict, text) {
   const panel = $("#gate-panel");
-  panel.replaceChildren();
   const dest = destById(verdict.destination_id) || {};
-  const { causes } = blockCauses(verdict);
   const fixes = blockFixes(verdict, text);
-
-  const why = el("ul", { class: "ga-causes" }, causes.map((c) => el("li", {},
-    el("span", { class: "rule-chip", title: state.config.rules[c.rule] || "" }, c.rule),
-    el("span", {}, c.text, c.quotes ? [": ", c.quotes.map((q, i) => [i ? ", " : "", el("q", {}, q)])] : null))));
-
-  const fixRows = fixes.map((f, i) => {
-    const pillSlot = el("span", { class: "fix-light" }, f.light ? pill(f.light) : el("span", { class: "muted small" }, "checking…"));
-    const row = el("div", { class: `fix${i === 0 ? " best" : ""}` },
-      el("span", { class: "fix-icon" }, svgIcon(f.icon)),
-      el("div", { class: "fix-main" },
-        el("div", { class: "fix-title" }, f.title, i === 0 ? el("span", { class: "tag" }, "Recommended") : null),
-        el("div", { class: "fix-desc" }, f.desc)),
-      pillSlot,
-      el("button", { class: `btn${i === 0 ? " primary" : ""} sm`, on: { click: f.run } }, f.label));
-    if (f.key === "redact") {
-      api("/api/evaluate", { method: "POST", body: { session_id: state.session.id, destination_id: currentDest(), text: verdict.suggested_redaction, mode: "live" } })
-        .then((r) => pillSlot.replaceChildren(pill(r.light))).catch(() => pillSlot.replaceChildren());
-    }
-    return row;
-  });
-
-  // Full text, on demand.
-  const redactedFrag = document.createDocumentFragment();
-  (verdict.suggested_redaction || "").split(/(\[[A-Z ]+REDACTED\]|\[COUNSEL\])/).forEach((part) => {
-    redactedFrag.append(/^\[.*\]$/.test(part) ? el("ins", {}, part) : document.createTextNode(part));
-  });
-  const flagged = el("div", { class: "ga-box" }, highlighted(text, verdict.evidence_spans));
-  const red = el("div", { class: "ga-box", hidden: true }, redactedFrag);
-  const tabs = verdict.redaction_useful
-    ? el("div", { class: "ga-tabs", role: "tablist" },
-        el("button", { role: "tab", "aria-selected": "true", on: { click: (e) => { flagged.hidden = false; red.hidden = true; markTab(e); } } }, "Flagged text"),
-        el("button", { role: "tab", "aria-selected": "false", on: { click: (e) => { flagged.hidden = true; red.hidden = false; markTab(e); } } }, "Redacted version"))
-    : null;
-  const details = el("div", { class: "ga-details", hidden: true }, tabs, flagged, verdict.redaction_useful ? red : null);
-  const label = el("span", {}, "Show the full text");
-  const toggle = el("button", { class: "ga-toggle", "aria-expanded": "false", on: { click: () => {
-    const open = details.hidden;
-    details.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    label.textContent = open ? "Hide the full text" : "Show the full text";
-  } } }, label, svgIcon('<path d="m6 9 6 6 6-6"/>'));
-
-  panel.append(
-    el("div", { class: "ga-head" },
-      el("span", { class: "ga-icon red" }, svgIcon('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>')),
-      el("div", { class: "ga-title" },
-        el("b", {}, "Not sent: this would risk waiving privilege"),
-        el("span", { class: "ga-sub" }, `${dest.label || verdict.destination_id} · ${verdict.destination_tier}`)),
-      el("span", { class: "status-pill red" }, "Blocked"),
-      el("button", { class: "icon-btn ga-close", "aria-label": "Dismiss", title: "Dismiss", on: { click: hideGatePanel } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>'))),
-    el("p", { class: "ga-label" }, "Why it was blocked"),
-    why,
-    fixes.length ? el("p", { class: "ga-label" }, "How to fix it") : null,
-    fixes.length ? el("div", { class: "fixes" }, fixRows) : el("p", { class: "ga-note" }, "No safe destination is available. Ask counsel how to proceed."),
-    el("div", { class: "ga-more" }, toggle, el("span", { class: "grow" }),
-      el("button", { class: "btn ghost sm", on: { click: openDrawer } }, "Why this light")),
-    details,
-  );
+  state.blocked = { verdict, text, fixes };
+  const best = fixes[0];
+  panel.replaceChildren(
+    el("span", { class: "ga-dot", "aria-hidden": "true" }),
+    el("p", { class: "gs-text" }, el("b", {}, "Not sent. "), `Sending this to ${dest.label || verdict.destination_id} could waive privilege.`),
+    best ? el("button", { class: "btn primary sm", on: { click: best.run } }, best.short || best.label) : null,
+    el("button", { class: "btn ghost sm", on: { click: () => { renderDrawer(); openDrawer(); } } }, "Options"),
+    el("button", { class: "icon-btn ga-close", "aria-label": "Dismiss", title: "Dismiss", on: { click: hideGatePanel } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>')));
+  panel.classList.remove("leaving");
   panel.hidden = false;
   $("#chat-view").classList.add("gated");
+  if (drawerIsOpen()) renderDrawer();
 }
+
+/** Every way to send it safely, for the side panel. */
+function fixList(fixes) {
+  return el("div", { class: "fixes" }, fixes.map((f, i) => el("div", { class: "fix" },
+    el("div", { class: "fix-main" }, el("div", { class: "fix-title" }, f.title), el("div", { class: "fix-desc" }, f.desc)),
+    el("button", { class: `btn${i === 0 ? " primary" : ""} sm`, on: { click: f.run } }, f.label))));
+}
+
+const TIER_WORDS = { protected: "protected", partial: "partly protected", exposed: "not protected" };
 
 function markTab(e) {
   e.currentTarget.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b === e.currentTarget)));
 }
 
-function hideGatePanel() { $("#gate-panel").hidden = true; $("#chat-view").classList.remove("gated"); }
+/** Fades the line out before hiding it, so it never just blinks away. */
+function hideGatePanel() {
+  const panel = $("#gate-panel");
+  state.blocked = null;
+  $("#chat-view").classList.remove("gated");
+  if (panel.hidden) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { panel.hidden = true; return; }
+  panel.classList.add("leaving");
+  panel.addEventListener("animationend", function done(e) {
+    if (e.target !== panel) return;
+    panel.removeEventListener("animationend", done);
+    if (panel.classList.contains("leaving")) { panel.hidden = true; panel.classList.remove("leaving"); }
+  });
+}
 
 // ---------- audit ----------
 
@@ -659,11 +738,13 @@ async function showAudit() {
 }
 
 function showView(id) {
-  for (const v of ["chat-view", "audit-view", "scenarios-view", "tour-view"]) $("#" + v).hidden = v !== id;
+  for (const v of ["chat-view", "audit-view", "scenarios-view", "tour-view", "chats-view", "reviews-view"]) $("#" + v).hidden = v !== id;
   // The header names the page; chat-only items (the taint badge) show only in chat.
-  const titles = { "audit-view": "Privilege log", "scenarios-view": "Example cases", "tour-view": "Guided tour" };
+  const titles = { "audit-view": "Privilege log", "scenarios-view": "Example cases", "tour-view": "Guided tour", "chats-view": "All chats", "reviews-view": "Reviews" };
   $("#topbar-title").textContent = titles[id] || (state.session && state.session.title !== "New chat" ? state.session.title : "Privileged");
   $("#taint-badge").hidden = id !== "chat-view";
+  $("#toggle-panel").hidden = id !== "chat-view";
+  renderMatter();
   document.body.dataset.view = id; // lets the coach dock out of the way on full pages
 }
 function showChat() { showView("chat-view"); }
@@ -688,26 +769,32 @@ function wire() {
     state.pendingRedaction = false;
   });
   $("#destination").addEventListener("change", () => {
-    const d = destById(currentDest());
     updateModelLabel();
-    toast(`${d.label}: ${d.tier}.`, d.tier === "exposed" ? "warn" : "ok");
     hideGatePanel();
     liveEvaluate(true);
   });
   $("#light").addEventListener("click", () => (drawerIsOpen() ? closeDrawer() : openDrawer()));
   $("#taint-badge").addEventListener("click", openDrawer);
   $("#close-drawer").addEventListener("click", closeDrawer);
+  $("#toggle-panel").addEventListener("click", () => { if (drawerIsOpen()) closeDrawer(); else { renderDrawer(); openDrawer(); } });
   $("#new-chat").addEventListener("click", newSession);
   $("#open-audit").addEventListener("click", showAudit);
+  $("#open-reviews").addEventListener("click", showReviews);
+  $("#gate-chip").addEventListener("click", openKeyModal);
+  $("#open-key").addEventListener("click", () => { closeMenus(); openKeyModal(); });
+  $("#close-key").addEventListener("click", () => $("#key-modal").close());
+  $("#chat-provider").addEventListener("change", (e) =>
+    updateAi("PUT", "/api/settings/ai/chat-provider", { provider: e.target.value }, "Chat replies updated.").catch((err) => toast(err.message, "bad")));
   $("#close-audit").addEventListener("click", showChat);
   $("#open-scenarios").addEventListener("click", showScenarios);
-  $("#browse-scenarios").addEventListener("click", showScenarios);
   $("#open-tour").addEventListener("click", () => showTour(0));
+  $("#see-all-chats").addEventListener("click", showAllChats);
+  $("#chats-search").addEventListener("input", renderAllChats);
+  $("#chats-reveal").addEventListener("change", renderAllChats);
   $("#tour-exit").addEventListener("click", () => { showChat(); });
   $("#tour-back").addEventListener("click", () => { if (tour.i > 0) { tour.i--; renderTourStep(); } });
   $("#tour-next").addEventListener("click", () => { tour.i++; renderTourStep(); });
   $("#scenario-search").addEventListener("input", (e) => { scenarioQuery = e.target.value.trim(); renderScenarioGroups(); });
-  $("#start-tour-empty").addEventListener("click", () => showTour(0));
   $("#collapse-sidebar").addEventListener("click", () => $("#app").classList.add("sidebar-closed"));
   $("#open-sidebar").addEventListener("click", () => $("#app").classList.remove("sidebar-closed"));
   $("#file-input").addEventListener("change", async (e) => {
@@ -722,7 +809,8 @@ function wire() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#yellow-modal").open) closeDrawer(); });
 
   // Review dialog choices
-  $("#do-attest").addEventListener("click", () => send({ attestation: { attorney: $("#attest-attorney").value, matter_id: $("#attest-matter").value } }));
+  $("#do-attest").addEventListener("click", () => send({ attestation: { attorney: state.user.name, matter_id: $("#attest-matter").value } }));
+  $("#do-ask").addEventListener("click", askLawyer);
   $("#do-switch").addEventListener("click", () => {
     $("#yellow-modal").close();
     $("#destination").value = PROTECTED_DEST;
@@ -786,13 +874,12 @@ async function init() {
   const [config, destinations] = await Promise.all([api("/api/config"), api("/api/destinations")]);
   state.config = config;
   state.destinations = destinations;
-  $("#gate-chip").textContent = config.gate_mode === "full" ? "Rules + Claude" : "Rules only · no API key";
-  $("#gate-chip").classList.toggle("full", config.gate_mode === "full");
-  $("#gate-chip").title = config.gate_mode === "full" ? "The gate uses deterministic rules and the Claude classifier." : "Add an Anthropic API key to .env to enable the Claude classifier.";
+  renderGateChip();
+  setUser(loadUserName(), { quiet: true });
   renderDestinationPicker();
   $("#destination").value = "consumer_sim";
   updateModelLabel();
-  $("#attest-attorney").append(...config.attorneys.map((a) => el("option", {}, a)));
+  $("#ask-attorney").append(...config.users.filter((u) => u.role === "attorney").map((u) => el("option", { value: u.name }, `${u.name} · ${u.title}`)));
   $("#attest-matter").append(...config.matters.map((m) => el("option", { value: m.id }, `${m.id} · ${m.name}`)));
   $("#override-reason").append(...Object.entries(config.override_reasons).map(([k, v]) => el("option", { value: k }, v)));
 
@@ -803,6 +890,256 @@ async function init() {
 }
 
 init().catch((e) => toast(`Could not start: ${e.message}`));
+
+// ---------- who is using the app (demo identity) ----------
+
+const USER_KEY = "privileged.user";
+
+function loadUserName() {
+  try { return localStorage.getItem(USER_KEY); } catch (_) { return null; }
+}
+
+function initials(name) { return name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase(); }
+
+/** Switch who is using the app. The server checks the role on every request. */
+function setUser(name, { quiet = false } = {}) {
+  const users = state.config.users;
+  state.user = users.find((u) => u.name === name) || users.find((u) => u.name === "Tom Becker") || users[0];
+  try { localStorage.setItem(USER_KEY, state.user.name); } catch (_) { /* private window */ }
+  $("#user-avatar").textContent = initials(state.user.name);
+  $("#user-avatar").dataset.role = state.user.role;
+  $("#user-name").textContent = state.user.name;
+  $("#user-role").textContent = isAttorney() ? "Attorney" : state.user.title;
+  $("#greeting").textContent = `How can I help, ${state.user.name.split(" ")[0]}?`;
+  $("#user-list").replaceChildren(...["attorney", "employee"].map((role) => [
+    el("div", { class: "menu-label" }, role === "attorney" ? "Attorneys" : "Employees"),
+    users.filter((u) => u.role === role).map((u) => el("button", { type: "button", role: "menuitemradio", "aria-checked": String(u.name === state.user.name),
+      on: { click: () => { closeMenus(); setUser(u.name); } } },
+      el("span", { class: "avatar sm", "data-role": u.role }, initials(u.name)),
+      el("span", {}, el("b", {}, u.name), el("small", {}, u.title)))),
+  ]).flat(Infinity));
+  if (state.verdict) renderDrawer();
+  refreshReviewCount();
+  if (!$("#reviews-view").hidden) showReviews();
+  if (!quiet) toast(isAttorney() ? `You're ${state.user.name}, an attorney. You can confirm and release.` : `You're ${state.user.name}. A lawyer confirms or releases for you.`, "ok");
+}
+
+function matterSelect(id) {
+  return el("select", { id }, state.config.matters.map((m) => el("option", { value: m.id }, `${m.id} · ${m.name}`)));
+}
+
+// ---------- counsel review queue ----------
+
+async function askLawyer() {
+  const text = $("#input").value;
+  try {
+    const item = await api("/api/reviews", { method: "POST", body: {
+      kind: "message", session_id: state.session.id, destination_id: currentDest(), text,
+      assigned_to: $("#ask-attorney").value, note: $("#ask-note").value.trim() || null } });
+    $("#yellow-modal").close();
+    $("#ask-note").value = "";
+    setInput("");
+    liveEvaluate(true);
+    refreshReviewCount();
+    toast(`Sent to ${item.assigned_to}. Their answer will appear in Reviews.`, "ok");
+  } catch (e) { toast(e.message, "bad"); }
+}
+
+async function refreshReviewCount() {
+  if (!state.user) return;
+  try {
+    const items = await api("/api/reviews");
+    const n = items.filter((r) => r.status === "pending").length;
+    const badge = $("#reviews-count");
+    badge.textContent = n;
+    badge.hidden = n === 0;
+    badge.title = isAttorney() ? `${n} waiting for a lawyer` : `${n} of your requests waiting`;
+  } catch (_) { /* the count is a nicety */ }
+}
+
+const REVIEW_KIND = { message: "Message to approve", release: "Release a chat", override: "Sent anyway" };
+const REVIEW_STATUS = { pending: "Waiting", approved: "Approved", declined: "Declined", reviewed: "Reviewed" };
+
+function when(iso) {
+  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function reviewCard(r) {
+  const dest = r.destination_id ? destById(r.destination_id)?.label || r.destination_id : null;
+  const mine = r.requester === state.user.name;
+  const card = el("article", { class: `review ${r.status}` },
+    el("header", { class: "review-head" },
+      el("div", {},
+        el("div", { class: "review-kind" }, REVIEW_KIND[r.kind]),
+        el("div", { class: "review-meta" }, [mine ? "You" : r.requester, dest ? `to ${dest}` : null, when(r.created_at)].filter(Boolean).join(" · "))),
+      el("span", { class: `review-status ${r.status}` }, REVIEW_STATUS[r.status])));
+  if (r.kind === "override") card.append(el("p", { class: "review-reason" }, `Sent without a lawyer. Reason given: ${r.reason}`));
+  else if (r.reason) card.append(el("p", { class: "review-reason" }, `“${r.reason}”`));
+  if (r.text && r.kind !== "release") card.append(el("blockquote", { class: "review-text" }, r.text));
+
+  if (r.status !== "pending") {
+    card.append(el("p", { class: "review-outcome" },
+      `${REVIEW_STATUS[r.status]} by ${r.reviewer === state.user.name ? "you" : r.reviewer}`,
+      r.matter_id ? ` under ${r.matter_id}` : "", r.note ? `. ${r.note.replace(/\.$/, "")}.` : "."));
+  } else if (isAttorney()) {
+    const note = el("input", { class: "review-note", placeholder: "Note (optional)", maxlength: 300 });
+    const matter = r.kind === "override" ? null : matterSelect(`matter-${r.id}`);
+    const decide = (decision) => async (e) => {
+      card.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      try {
+        const out = await api(`/api/reviews/${r.id}/decide`, { method: "POST", body: { decision, matter_id: matter?.value || null, note: note.value.trim() || null } });
+        const msgs = { approve: r.kind === "release" ? "Released." : out.sent ? "Approved and sent." : "Approved, but it can't go to that tool.", decline: "Declined.", reviewed: "Marked reviewed." };
+        toast(msgs[decision], decision === "decline" ? "info" : "ok");
+        if (state.session?.id === r.session_id) { state.session = await api(`/api/sessions/${r.session_id}`); renderThread(); renderTaint(); }
+        refreshSessions();
+        showReviews();
+      } catch (err) { toast(err.message, "bad"); card.querySelectorAll("button").forEach((b) => (b.disabled = false)); }
+    };
+    const approveLabel = { message: "Approve and send", release: "Release", override: "Mark reviewed" }[r.kind];
+    card.append(el("div", { class: "review-actions" },
+      matter ? el("label", { class: "review-field" }, el("span", {}, "Matter"), matter) : null,
+      note,
+      el("div", { class: "review-buttons" },
+        r.kind === "override" ? null : el("button", { class: "btn ghost sm", on: { click: decide("decline") } }, "Decline"),
+        el("button", { class: "btn primary sm", on: { click: decide(r.kind === "override" ? "reviewed" : "approve") } }, approveLabel))));
+  }
+  if (state.sessions.some((s) => s.id === r.session_id)) {
+    card.append(el("button", { class: "link-btn review-open", on: { click: () => { loadSession(r.session_id); showChat(); } } }, "Open chat"));
+  }
+  return card;
+}
+
+async function showReviews() {
+  const items = await api("/api/reviews");
+  const pending = items.filter((r) => r.status === "pending");
+  const done = items.filter((r) => r.status !== "pending").slice(0, 20);
+  $("#reviews-sub").textContent = isAttorney()
+    ? "Requests from your colleagues. Approving confirms counsel direction in your name and is recorded in the privilege log."
+    : "Messages and chats you've asked a lawyer about. Only a lawyer can confirm counsel direction or release a chat.";
+  const list = $("#reviews-list");
+  const group = (title, rows, empty) => el("section", { class: "review-group" },
+    el("h3", { class: "review-group-title" }, title, rows.length ? el("span", { class: "muted" }, ` ${rows.length}`) : null),
+    rows.length ? rows.map(reviewCard) : el("p", { class: "review-empty" }, empty));
+  list.replaceChildren(...(isAttorney()
+    ? [group("Waiting for you", pending, "Nothing waiting. You're all caught up."), done.length ? group("Decided", done, "") : null]
+    : [group("Your requests", items, "Nothing yet. When a message needs counsel, choose “Ask a lawyer.”")]).filter(Boolean));
+  refreshReviewCount();
+  showView("reviews-view");
+}
+
+// ---------- AI models: Claude, ChatGPT, Ollama ----------
+
+const PROVIDERS = [
+  { id: "anthropic", name: "Claude", by: "Anthropic", does: "Reads each message with the rules, and can answer chats.", placeholder: "sk-ant-…" },
+  { id: "openai", name: "ChatGPT", by: "OpenAI", does: "Can answer chats. It is never used for the privilege check.", placeholder: "sk-…", model: true },
+  { id: "ollama", name: "Ollama", by: "On this computer", does: "Models on this computer appear in the picker. Nothing leaves your machine." },
+];
+const ai = { open: null };  // which provider row is expanded
+
+function renderGateChip() {
+  const s = state.config.ai;
+  const full = state.config.gate_mode === "full";
+  const chat = { anthropic: "Claude", openai: "ChatGPT", simulated: null }[s.chat_provider];
+  const chip = $("#gate-chip");
+  chip.textContent = full ? `Rules + Claude${chat && chat !== "Claude" ? ` · ${chat} replies` : ""}` : chat ? `Rules only · ${chat} replies` : "Rules only · add a model";
+  chip.classList.toggle("full", full);
+  chip.title = "Manage AI models";
+}
+
+function providerState(p) {
+  const s = state.config.ai;
+  if (p.id === "ollama") {
+    const n = s.ollama.models.length;
+    return { on: n > 0, text: n ? `${n} model${n > 1 ? "s" : ""} found` : "Not running" };
+  }
+  const k = s[p.id];
+  return { on: k.has_key, text: k.has_key ? `Key ending ${k.hint}${k.model ? ` · ${k.model}` : ""}` : "Not set up" };
+}
+
+function providerRow(p) {
+  const can = isAttorney();
+  const st = providerState(p);
+  const open = ai.open === p.id;
+  const row = el("div", { class: `provider${open ? " open" : ""}` },
+    el("div", { class: "provider-head" },
+      el("span", { class: `key-dot${st.on ? " on" : ""}` }),
+      el("div", { class: "provider-name" }, el("b", {}, p.name), el("span", {}, p.by)),
+      el("span", { class: "provider-state" }, st.text),
+      can ? el("button", { class: "btn sm", type: "button", on: { click: () => { ai.open = open ? null : p.id; renderProviders(); } } },
+        open ? "Close" : p.id === "ollama" ? "Settings" : st.on ? "Change" : "Add key") : null));
+  if (!open) return row;
+
+  const error = el("p", { class: "error", hidden: true });
+  const fail = (e) => { error.textContent = e.message; error.hidden = false; };
+  const body = el("form", { class: "provider-body", autocomplete: "off" }, el("p", { class: "provider-does" }, p.does));
+  if (p.id === "ollama") {
+    const url = el("input", { value: state.config.ai.ollama.url, spellcheck: "false", "aria-label": "Ollama address" });
+    body.append(el("div", { class: "field-col" }, el("label", {}, "Address"), url),
+      state.config.ai.ollama.models.length
+        ? el("p", { class: "provider-models" }, "Found: ", state.config.ai.ollama.models.join(", "))
+        : el("p", { class: "provider-models" }, "No models found. Start Ollama, then check again."),
+      error,
+      el("div", { class: "provider-actions" }, el("button", { class: "btn primary sm", type: "submit" }, "Check again")));
+    body.addEventListener("submit", (e) => { e.preventDefault(); updateAi("PUT", "/api/settings/ai/ollama", { url: url.value }, "Ollama checked.").catch(fail); });
+  } else {
+    const key = el("input", { type: "password", placeholder: p.placeholder, spellcheck: "false", autocomplete: "off", "aria-label": `${p.name} API key` });
+    const model = p.model ? el("input", { placeholder: "Chosen automatically", spellcheck: "false", value: state.config.ai[p.id].model || "", "aria-label": "Model" }) : null;
+    const save = el("button", { class: "btn primary sm", type: "submit" }, "Check and save");
+    body.append(el("div", { class: "field-col" }, el("label", {}, "API key"), key, model ? [el("label", {}, "Model (optional)"), model] : null),
+      error,
+      el("div", { class: "provider-actions" },
+        state.config.ai[p.id].has_key ? el("button", { class: "btn ghost sm", type: "button", on: { click: () =>
+          updateAi("DELETE", `/api/settings/ai/key/${p.id}`, null, `${p.name} key removed.`).catch(fail) } }, "Remove key") : null,
+        el("span", { class: "grow" }), save));
+    body.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!key.value.trim()) return;
+      save.disabled = true; save.textContent = "Checking…"; error.hidden = true;
+      try {
+        await updateAi("PUT", "/api/settings/ai/key", { provider: p.id, key: key.value, model: model?.value.trim() || null }, `${p.name} is set up.`);
+        ai.open = null; renderProviders();
+      } catch (err) { fail(err); save.disabled = false; save.textContent = "Check and save"; }
+      key.value = "";
+    });
+    setTimeout(() => key.focus(), 0);
+  }
+  row.append(body);
+  return row;
+}
+
+function renderProviders() {
+  const s = state.config.ai;
+  $("#providers").replaceChildren(...PROVIDERS.map(providerRow));
+  const select = $("#chat-provider");
+  select.replaceChildren(
+    el("option", { value: "anthropic", disabled: !s.anthropic.has_key }, "Claude"),
+    el("option", { value: "openai", disabled: !s.openai.has_key }, "ChatGPT"),
+    el("option", { value: "simulated" }, "Simulated (no model)"));
+  select.value = s.chat_provider;
+  select.disabled = !isAttorney();
+  $("#key-note").replaceChildren(...(isAttorney()
+    ? ["Keys are stored only in this computer's ", el("code", {}, ".env"), " file and are never shown again. Ollama models are in the destination picker under “On this device.”"]
+    : ["Only an attorney can change these settings. Switch person at the bottom left."]));
+}
+
+async function updateAi(method, path, body, done) {
+  await api(path, { method, body: body || undefined });
+  const [config, destinations] = await Promise.all([api("/api/config"), api("/api/destinations")]);
+  state.config = config;
+  state.destinations = destinations;
+  renderGateChip();
+  renderDestinationPicker();
+  updateModelLabel();
+  renderProviders();
+  liveEvaluate(true);
+  toast(done, "ok");
+}
+
+function openKeyModal() {
+  ai.open = null;
+  renderProviders();
+  $("#key-modal").showModal();
+}
 
 // ---------- guided tour: its own page, one idea per step ----------
 
@@ -933,10 +1270,10 @@ const TOUR_STEPS = [
     ],
     demo: async () => el("div", { class: "demo-stack" },
       el("div", { class: "mini-log" },
-        el("div", { class: "ml-row head" }, el("span", {}, "Outcome"), el("span", {}, "Destination"), el("span", {}, "Action"), el("span", {}, "Fingerprint")),
-        [["red", "Consumer chatbot", "Blocked", "9f2c41a7…"], ["green", "Counsel-directed workspace", "Sent", "9f2c41a7…"],
-         ["yellow", "Enterprise AI", "Counsel confirmed: D. Ruiz", "c03b88e1…"], ["red", "Team shared space", "Export blocked", "41de0a9c…"]]
-          .map(([l, d, act, h]) => el("div", { class: "ml-row" }, pill(l), el("span", {}, d), el("span", {}, act), el("code", {}, h)))),
+        el("div", { class: "ml-row head" }, el("span", {}, "Outcome"), el("span", {}, "What happened"), el("span", {}, "Fingerprint")),
+        [["red", "Consumer chatbot", "Blocked before sending", "9f2c41a7"], ["green", "Counsel workspace", "Sent", "9f2c41a7"],
+         ["yellow", "Enterprise AI", "Sent after D. Ruiz confirmed", "c03b88e1"], ["red", "Team space", "Export blocked", "41de0a9c"]]
+          .map(([l, d, act, h]) => el("div", { class: "ml-row" }, pill(l), el("div", { class: "ml-what" }, el("b", {}, d), el("span", {}, act)), el("code", {}, h)))),
       el("p", { class: "demo-note" }, "Illustration. The live log is under Privilege log.")),
   },
 ];
@@ -1096,24 +1433,31 @@ async function tryScenario(id) {
   updateModelLabel();
   setInput(data.action === "export" ? "" : data.input);
   if (data.action !== "export") liveEvaluate();
-  if (data.attestation) { $("#attest-attorney").value = data.attestation.attorney; $("#attest-matter").value = data.attestation.matter_id; }
+  if (data.attestation) $("#attest-matter").value = data.attestation.matter_id;
+  const needsSwitch = data.attestation && state.user.name !== data.attestation.attorney;
   const what = data.action === "export"
     ? `Export the AI's last reply to ${destById(data.export_target).label}.`
     : data.attestation ? `Press Send, then confirm counsel direction as ${data.attestation.attorney}.` : "Press Send to see what the gate does.";
+  const switchBtn = needsSwitch
+    ? el("button", { class: "btn sm", on: { click: (e) => { setUser(data.attestation.attorney); e.target.remove(); } } }, `Act as ${data.attestation.attorney}`)
+    : null;
   const banner = $("#case-banner");
-  banner.replaceChildren(
-    el("div", { class: "cb-text" },
-      el("div", { class: "cb-line" }, el("span", { class: "eyebrow" }, "Example case"), el("span", { class: "cb-title" }, meta.title || id)),
-      el("div", { class: "cb-what" }, what, el("span", { class: "cb-exp" }, "Expected", pill(data.attestation ? data.expected_light_after : data.expected_light)))),
-    el("button", { class: "link-btn", on: { click: () => { banner.hidden = true; showScenarios(); } } }, "Back to cases"),
-    el("button", { class: "icon-btn", "aria-label": "Dismiss", on: { click: () => { banner.hidden = true; } } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>')));
+  const expected = LABELS[data.attestation ? data.expected_light_after : data.expected_light];
+  banner.replaceChildren(...[
+    el("p", { class: "cb-text", title: what },
+      el("span", { class: "cb-kicker" }, "Example"), el("span", { class: "cb-title" }, meta.title || id),
+      el("span", { class: "cb-exp" }, `Expected: ${expected}`)),
+    switchBtn,
+    el("button", { class: "link-btn", on: { click: () => { banner.hidden = true; showScenarios(); } } }, "All cases"),
+    el("button", { class: "icon-btn", "aria-label": "Dismiss", on: { click: () => { banner.hidden = true; } } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>')),
+  ].filter(Boolean));
   banner.hidden = false;
 }
 
 // ---------- menus (+, context Add, examples) ----------
 
 function closeMenus(except) {
-  for (const [btn, menu] of [["#plus-btn", "#plus-menu"], ["#setup-context", "#setup-menu"], ["#examples-btn", "#examples"]]) {
+  for (const [btn, menu] of MENUS) {
     if (menu === except) continue;
     $(menu).hidden = true;
     $(btn).setAttribute("aria-expanded", "false");
@@ -1121,7 +1465,7 @@ function closeMenus(except) {
 }
 
 function wireMenus() {
-  for (const [btn, menu] of [["#plus-btn", "#plus-menu"], ["#setup-context", "#setup-menu"], ["#examples-btn", "#examples"]]) {
+  for (const [btn, menu] of MENUS) {
     $(btn).addEventListener("click", (e) => {
       e.stopPropagation();
       const open = $(menu).hidden;
@@ -1131,7 +1475,7 @@ function wireMenus() {
       if (open) $(menu).querySelector("button")?.focus();
     });
   }
-  document.addEventListener("click", (e) => { if (!e.target.closest(".plus-wrap")) closeMenus(); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".plus-wrap, .sidebar-foot")) closeMenus(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
 }
 
@@ -1223,7 +1567,7 @@ async function submitContext(extra = {}) {
   held.hidden = false;
   if (v.light === "red") {
     held.append(el("div", { class: "choice" },
-      el("div", { class: "choice-head" }, el("h3", {}, "✕ Blocked for this destination"), pill("red")),
+      el("div", { class: "choice-head" }, el("h3", {}, "Blocked for this destination"), pill("red")),
       el("p", { class: "choice-sub" }, v.explanation),
       el("button", { class: "btn primary", on: { click: () => { setDestination(PROTECTED_DEST); held.hidden = true; checkContext(); } } }, "Switch to Counsel-directed workspace")));
   } else {

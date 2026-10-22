@@ -45,6 +45,7 @@ def get_session(session_id: str) -> Session:
         counsel_direction=bool(row["counsel_direction"]),
         attesting_attorney=row["attesting_attorney"],
         matter_id=row["matter_id"],
+        safe_title=row["safe_title"],
         messages=messages,
         context=[
             ContextItem(id=c["id"], kind=c["kind"], title=c["title"], text=c["text"], level=Level(c["level"]))
@@ -54,6 +55,7 @@ def get_session(session_id: str) -> Session:
 
 
 def list_sessions() -> list[Session]:
+    backfill_safe_titles()
     rows = _db().execute("SELECT id FROM sessions ORDER BY created_at DESC").fetchall()
     return [get_session(r["id"]) for r in rows]
 
@@ -77,6 +79,25 @@ def add_context(session_id: str, kind: str, title: str, text: str, level: Level,
         (session_id, kind, title, text, level.value, _now()),
     )
     _db().execute("UPDATE sessions SET taint = ? WHERE id = ?", (Level.max(session.taint, level, taint_level).value, session_id))
+    if Level.max(session.taint, level, taint_level) != Level.none:
+        refresh_safe_title(session_id)
+
+
+def refresh_safe_title(session_id: str) -> None:
+    """Describe the chat from everything the user put into it (D-027)."""
+    from app.titles import describe
+
+    s = get_session(session_id)
+    text = "\n\n".join([c.text for c in s.context] + [m.text for m in s.messages if m.role == "user"])
+    if text.strip():
+        _db().execute("UPDATE sessions SET safe_title = ? WHERE id = ?", (describe(text), session_id))
+
+
+def backfill_safe_titles() -> None:
+    """Older privileged chats get a description the first time the list is loaded."""
+    rows = _db().execute("SELECT id FROM sessions WHERE taint != 'none' AND safe_title IS NULL").fetchall()
+    for r in rows:
+        refresh_safe_title(r["id"])
 
 
 def remove_context(session_id: str, item_id: int) -> bool:
@@ -96,6 +117,8 @@ def add_message(session_id: str, role: str, text: str, destination_id: str, leve
     )
     new_taint = Level.max(session.taint, level)
     _db().execute("UPDATE sessions SET taint = ? WHERE id = ?", (new_taint.value, session_id))
+    if new_taint != Level.none:
+        refresh_safe_title(session_id)
     if role == "user" and session.title == "New chat":
         _db().execute("UPDATE sessions SET title = ? WHERE id = ?", (_title_for(text), session_id))
 

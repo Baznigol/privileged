@@ -21,11 +21,17 @@ def reply(history: list[Message], text: str, dest: Destination, context: list[Co
         from app.providers.ollama_provider import chat as local_chat
 
         return local_chat(dest.model, history, text, system_prompt(context))
-    settings = get_settings()
-    if settings.chat_provider == "anthropic" and settings.anthropic_api_key:
+    from app.ai_settings import effective_chat_provider
+
+    provider = effective_chat_provider()
+    if provider == "anthropic":
         from app.providers.anthropic_provider import chat
 
         return chat(history, text, dest.label, system_prompt(context))
+    if provider == "openai":
+        from app.providers.openai_provider import chat as openai_chat
+
+        return openai_chat(history, text, dest.label, system_prompt(context))
     from app.providers.simulated_provider import chat as simulated
 
     return simulated(history, text, dest.label, context)
@@ -35,7 +41,12 @@ def model_label(dest: Destination) -> str:
     """Which model answers at this destination, for the picker."""
     if dest.type == "local":
         return f"{dest.model} (Ollama, local)"
+    from app.ai_settings import effective_chat_provider
+
     settings = get_settings()
-    if settings.chat_provider == "anthropic" and settings.anthropic_api_key:
+    provider = effective_chat_provider()
+    if provider == "anthropic":
         return settings.chat_model
+    if provider == "openai":
+        return f"{settings.openai_model} (ChatGPT)"
     return "Simulated replies (no API key)"

@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     taint TEXT NOT NULL DEFAULT 'none',
     counsel_direction INTEGER NOT NULL DEFAULT 0,
     attesting_attorney TEXT,
-    matter_id TEXT
+    matter_id TEXT,
+    safe_title TEXT
 );
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -34,6 +35,23 @@ CREATE TABLE IF NOT EXISTS context_items (
     level TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    kind TEXT NOT NULL,          -- 'message' | 'override' | 'release'
+    status TEXT NOT NULL,        -- 'pending' | 'approved' | 'declined' | 'reviewed'
+    requester TEXT NOT NULL,
+    assigned_to TEXT,
+    destination_id TEXT,
+    light TEXT,
+    text TEXT NOT NULL DEFAULT '',
+    reason TEXT,
+    reviewer TEXT,
+    matter_id TEXT,
+    note TEXT,
+    decided_at TEXT
+);
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp TEXT NOT NULL,
@@ -48,7 +66,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
     redaction_applied INTEGER NOT NULL DEFAULT 0,
     content_sha256 TEXT NOT NULL,
     raw_text TEXT,
-    override_reason TEXT
+    override_reason TEXT,
+    model_note TEXT
 );
 """
 
@@ -78,6 +97,11 @@ def connect(path: Path) -> sqlite3.Connection:
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(audit_log)")}
                 if "override_reason" not in cols:
                     conn.execute("ALTER TABLE audit_log ADD COLUMN override_reason TEXT")
+                if "model_note" not in cols:
+                    conn.execute("ALTER TABLE audit_log ADD COLUMN model_note TEXT")
+                scols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
+                if "safe_title" not in scols:
+                    conn.execute("ALTER TABLE sessions ADD COLUMN safe_title TEXT")
                 _ready.add(path)
         conns[path] = conn
     return conn

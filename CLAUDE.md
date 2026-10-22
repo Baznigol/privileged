@@ -288,7 +288,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 ## UI spec (chat test bench)
 
 - **Look and feel: modern AI-chat style (ChatGPT-like), with our own branding.** Users should feel at home in it instantly:
-  - Dark theme by default (near-black background, soft gray surfaces, white text, one blue accent), clean sans-serif type.
+  - Light, Harvey-inspired theme (D-032): warm ivory canvas, ink-black sidebar, warm grey scale with semantic tokens, ink as the only accent, serif page titles (Source Serif 4) over Inter. Our own name, mark and fonts; never Harvey's.
   - Empty state: a centered greeting ("How can I help, Richard?") with the composer below it; after the first message, the thread fills the page and the composer docks to the bottom.
   - Composer: a wide, fully rounded pill. `+` attach button on the left, placeholder text, then a destination dropdown (in place of a model picker), a mic icon (visual only in v1), and a round accent-colored send button on the right.
   - Collapsible left sidebar with the session list; minimal top bar.
@@ -340,6 +340,11 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 3. Enterprise AI without counsel direction → **Yellow** → attest attorney + matter ID → proceeds.
 4. Ask the AI to summarize, then export the summary to the Team shared space → **Red** via taint.
 5. Show the eval report and the privilege log export.
+
+## Roles and settings (D-028, D-029)
+
+- **Roles:** attorney (current roster role `attorney`) vs. employee. Demo identity via the `X-User` header, picked at the bottom left; the server enforces every rule. Only an attorney confirms counsel direction or releases a chat, in their own name. Employees use **Ask a lawyer**; requests land on the **Reviews** page (`/api/reviews`, `/api/reviews/{id}/decide`). Employee overrides on Yellow are queued for review afterwards.
+- **AI models dialog:** Claude, ChatGPT (OpenAI) and Ollama. Keys go to `.env` only, never back to the browser. ChatGPT answers chats only; the privilege check uses the rules plus Claude. Attorney-only (`/api/settings/ai/...`).
 
 ## Open decisions (defaults in effect until Richard says otherwise)
 

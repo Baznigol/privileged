@@ -125,6 +125,9 @@ class Verdict(BaseModel):
     trace: list[str] = []  # step-by-step reasoning, for the Why drawer
     mode: Literal["live", "send", "export"] = "send"
     gate_mode: Literal["full", "rules_only"] = "rules_only"
+    model_runs: int = 0                 # model readings used (0 in rules-only mode)
+    model_agreement: bool | None = None  # v2: did every reading reach the same level?
+    model_note: str | None = None        # v2: reason for a bounded downgrade (D-030), also in the privilege log
 
 
 OVERRIDE_REASONS: dict[str, str] = {
@@ -212,3 +215,4 @@ class Session(BaseModel):
     matter_id: str | None = None
     messages: list[Message] = []
     context: list[ContextItem] = []  # instructions and context documents, added before or during the chat
+    safe_title: str | None = None    # privilege-log-style description, shown instead of the title once privileged (D-027)

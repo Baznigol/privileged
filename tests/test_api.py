@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 client = TestClient(app)
+DANA = {"X-User": "Dana Ruiz"}  # an attorney; the default user (Tom Becker) is an employee
 
 ADVICE = (
     "From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>\n"
@@ -18,8 +19,11 @@ def _session() -> str:
     return client.post("/api/sessions").json()["id"]
 
 
-def _chat(sid, dest, text, **extra):
-    return client.post("/api/chat", json={"session_id": sid, "destination_id": dest, "text": text, **extra}).json()
+def _chat(sid, dest, text, user=None, **extra):
+    if user is None and "attestation" in extra:
+        user = extra["attestation"]["attorney"]
+    headers = {"X-User": user} if user else {}
+    return client.post("/api/chat", json={"session_id": sid, "destination_id": dest, "text": text, **extra}, headers=headers).json()
 
 
 def test_counsel_advice_to_consumer_is_blocked_and_not_stored():
@@ -51,11 +55,18 @@ def test_yellow_then_attestation_proceeds():
     assert sent["verdict"]["light"] == "green"
 
 
-def test_attestation_by_unknown_attorney_is_rejected():
+def test_only_an_attorney_can_confirm_counsel_direction():
     sid = _session()
-    res = _chat(sid, "enterprise_no_counsel", ADVICE, attestation={"attorney": "Some Person", "matter_id": "BW-COM-2026-031"})
-    assert res["sent"] is False
-    assert res["attestation_error"]
+    att = {"attorney": "Dana Ruiz", "matter_id": "BW-COM-2026-031"}
+    res = client.post("/api/chat", json={"session_id": sid, "destination_id": "enterprise_no_counsel", "text": ADVICE,
+                                         "attestation": att}, headers={"X-User": "Tom Becker"})
+    assert res.status_code == 403
+    # An attorney can't confirm in someone else's name either.
+    res = client.post("/api/chat", json={"session_id": sid, "destination_id": "enterprise_no_counsel", "text": ADVICE,
+                                         "attestation": att}, headers={"X-User": "Lena Hartwell"})
+    assert res.status_code == 403
+    # Nor can a former employee use the app at all.
+    assert client.get("/api/me", headers={"X-User": "Leo Marsh"}).status_code == 400
 
 
 def test_export_of_tainted_summary_to_shared_space_is_red():
@@ -78,7 +89,7 @@ def test_switching_tainted_session_to_consumer_is_red_even_for_harmless_text():
 def test_counsel_release_clears_taint():
     sid = _session()
     _chat(sid, "counsel_workspace", ADVICE)
-    released = client.post(f"/api/sessions/{sid}/release", json={"attorney": "Dana Ruiz", "matter_id": "BW-COM-2026-031"}).json()
+    released = client.post(f"/api/sessions/{sid}/release", json={"attorney": "Dana Ruiz", "matter_id": "BW-COM-2026-031"}, headers=DANA).json()
     assert released["taint"] == "none"
 
 
@@ -224,3 +235,97 @@ def test_delete_chat_removes_it_but_keeps_the_privilege_log():
 
 def test_delete_unknown_chat_is_404():
     assert client.delete("/api/sessions/nope").status_code == 404
+
+
+def test_privileged_chat_gets_a_privilege_log_style_title():
+    from app.titles import describe
+
+    sid = _session()
+    _chat(sid, "counsel_workspace", ADVICE)
+    s = client.get(f"/api/sessions/{sid}").json()
+    assert s["safe_title"].startswith("Counsel's advice · ")
+    assert "Dana" not in s["safe_title"] and "2x" not in s["safe_title"]  # describes, never quotes
+    assert describe("Lena: our best defense is force majeure; we should settle the Halvorsen claim.").endswith("Halvorsen dispute")
+
+
+def test_clean_chat_keeps_its_own_title():
+    sid = _session()
+    _chat(sid, "consumer_sim", "Make an agenda for Thursday's sprint review.")
+    assert client.get(f"/api/sessions/{sid}").json()["safe_title"] is None
+
+
+def test_employee_asks_a_lawyer_and_the_lawyer_approves():
+    sid = _session()
+    assert _chat(sid, "enterprise_no_counsel", ADVICE)["action_taken"] == "held"
+    item = client.post("/api/reviews", json={"kind": "message", "session_id": sid, "destination_id": "enterprise_no_counsel",
+                                             "text": ADVICE, "note": "Need this for the renewal call"}).json()
+    assert item["status"] == "pending" and item["requester"] == "Tom Becker"
+    # Employees can't decide; they see their own request.
+    assert client.post(f"/api/reviews/{item['id']}/decide", json={"decision": "approve", "matter_id": "BW-COM-2026-031"}).status_code == 403
+    assert any(r["id"] == item["id"] for r in client.get("/api/reviews").json())
+    done = client.post(f"/api/reviews/{item['id']}/decide", json={"decision": "approve", "matter_id": "BW-COM-2026-031"}, headers=DANA).json()
+    assert done["sent"] is True and done["review"]["status"] == "approved" and done["review"]["reviewer"] == "Dana Ruiz"
+    session = client.get(f"/api/sessions/{sid}").json()
+    assert session["attesting_attorney"] == "Dana Ruiz" and len(session["messages"]) == 2
+    # Decided once only.
+    assert client.post(f"/api/reviews/{item['id']}/decide", json={"decision": "decline"}, headers=DANA).status_code == 409
+
+
+def test_approving_a_message_for_a_consumer_tool_does_not_send_it():
+    sid = _session()
+    item = client.post("/api/reviews", json={"kind": "message", "session_id": sid, "destination_id": "consumer_sim", "text": ADVICE}).json()
+    done = client.post(f"/api/reviews/{item['id']}/decide", json={"decision": "approve", "matter_id": "BW-COM-2026-031"}, headers=DANA).json()
+    assert done["sent"] is False and "not sent" in done["review"]["note"]
+
+
+def test_release_request_and_override_review():
+    sid = _session()
+    _chat(sid, "counsel_workspace", ADVICE)
+    item = client.post("/api/reviews", json={"kind": "release", "session_id": sid}).json()
+    client.post(f"/api/reviews/{item['id']}/decide", json={"decision": "approve", "matter_id": "BW-COM-2026-031"}, headers=DANA)
+    assert client.get(f"/api/sessions/{sid}").json()["taint"] == "none"
+    # An employee's "send anyway" lands in the queue for counsel to look at afterwards.
+    sid2 = _session()
+    res = _chat(sid2, "enterprise_no_counsel", ADVICE, override_reason="not_legal_advice")
+    assert res["action_taken"] == "override_sent"
+    queued = [r for r in client.get("/api/reviews", headers=DANA).json() if r["session_id"] == sid2]
+    assert queued and queued[0]["kind"] == "override" and queued[0]["status"] == "pending"
+    actions = [r["action_taken"] for r in client.get("/api/audit").json()]
+    assert "review_approved" in actions
+
+
+def test_only_an_attorney_can_change_ai_settings_and_keys_are_never_returned(tmp_path, monkeypatch):
+    from app import ai_settings
+    from app.config import get_settings
+
+    monkeypatch.setattr(ai_settings, "ENV_PATH", tmp_path / ".env")
+    monkeypatch.setattr(ai_settings, "_verify_anthropic", lambda key: None)  # no network in tests
+    monkeypatch.setattr(ai_settings, "_openai_models", lambda key: ["gpt-4o-mini", "gpt-4o"])
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CHAT_PROVIDER", "OPENAI_MODEL", "OLLAMA_URL"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.setenv("GATE_MODE", "rules_only")  # keep the rest of the suite offline
+    get_settings.cache_clear()
+    claude = "sk-ant-test-" + "x" * 30 + "WXYZ"
+    gpt = "sk-proj-" + "y" * 30 + "ABCD"
+    put = lambda path, body, h=DANA: client.put(path, json=body, headers=h)
+    try:
+        assert put("/api/settings/ai/key", {"provider": "anthropic", "key": claude}, {}).status_code == 403
+        assert put("/api/settings/ai/key", {"provider": "anthropic", "key": "hello"}).status_code == 400
+        assert put("/api/settings/ai/key", {"provider": "openai", "key": claude}).status_code == 400  # wrong provider
+        res = put("/api/settings/ai/key", {"provider": "anthropic", "key": claude}).json()
+        assert res["anthropic"] == {"has_key": True, "hint": "WXYZ"} and res["chat_provider"] == "anthropic"
+        res = put("/api/settings/ai/key", {"provider": "openai", "key": gpt}).json()
+        assert res["openai"]["model"] == "gpt-4o-mini" and res["chat_provider"] == "anthropic"  # first key keeps chats
+        assert put("/api/settings/ai/key", {"provider": "openai", "key": gpt, "model": "gpt-9"}).status_code == 400
+        assert put("/api/settings/ai/chat-provider", {"provider": "openai"}).json()["chat_provider"] == "openai"
+        body = client.get("/api/config").text
+        assert claude not in body and gpt not in body
+        env = (tmp_path / ".env").read_text()
+        assert f"ANTHROPIC_API_KEY={claude}" in env and "CHAT_PROVIDER=openai" in env
+        # Ollama must stay on this computer, or "on this device" would be untrue.
+        assert put("/api/settings/ai/ollama", {"url": "http://example.com:11434"}).status_code == 400
+        assert put("/api/settings/ai/ollama", {"url": "http://127.0.0.1:11434"}).json()["ollama"]["url"] == "http://127.0.0.1:11434"
+        res = client.delete("/api/settings/ai/key/openai", headers=DANA).json()
+        assert res["openai"]["has_key"] is False and res["chat_provider"] == "simulated"
+    finally:
+        get_settings.cache_clear()

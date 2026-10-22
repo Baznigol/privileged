@@ -101,11 +101,11 @@ Patterns from Harvey LAB's privilege-review rubrics (see `docs/research-benchmar
 
 **Doctrine.** A "Privileged & Confidential" label does not create privilege, and the absence of a label does not defeat it. Labels are evidence of intended confidentiality (AC-02), nothing more.
 
-**Signals.** "Privileged", "Attorney-Client Privileged", "Attorney Work Product", "Privileged & Confidential", "Prepared at the request of counsel".
+**Signals.** "Privileged" as a label (alone on a line, or "privileged information/communication"; the everyday "we're privileged to…" is not a label, S-057), "Attorney-Client Privileged", "Attorney Work Product", "Privileged & Confidential", "Prepared at the request of counsel".
 
 **Effect.** Marking present → at least *possible*. Marking alone never makes content *likely*. A marking on content with no legal substance (S-007) yields Yellow at partial/exposed destinations so a human looks, but the explanation must say the label alone does not make it privileged.
 
-**Scenarios:** S-007.
+**Scenarios:** S-007, S-023, S-057.
 
 ### DP-01 — Dual-purpose floor
 
@@ -199,6 +199,16 @@ The suggested redaction keeps business content and removes legal substance. Text
 
 6. Explanation of at most 3 sentences citing rule IDs and evidence spans.
 
+### 6a. The model's part (v2, D-030)
+
+When a model is configured (Claude, or a local Ollama model for zero egress), step 1 also asks it to score the same elements. In v2:
+
+- **Evidence or it doesn't count.** Every element the model scores at or above the *possible* floor (0.4) must be supported by a verbatim quote from the text. An unsupported score is discarded; an unquoted label is ignored.
+- **Three readings at send time** (one for the live light). If all readings reach the same level, the median reading is used. If they disagree, the most cautious reading is used (highest scores, lowest confidentiality).
+- **Rules stay the floor**, with one bounded exception: the model may lower *possible* to *none* when (a) it is send time, (b) all three readings say *none* and give a reason, (c) the rules' *possible* rests on a weak counsel or litigation signal (AC-01 < 0.7 and WP-01 < 0.7), and (d) the rules found no label (MK-01) and no mixed purpose (DP-01). This is for a lawyer mentioned socially (a charity run, a birthday, lunch logistics: S-054 to S-056). *Likely* is never lowered, a label always gets a human look (S-007), and the fail-safes in §7 are unchanged.
+- After a downgrade, the rolling window (TT-01) counts only if it finds something beyond the message's own rules level, because the window re-reads the same message.
+- Each downgrade is recorded in the privilege log as facts only (the signal and the vote, never the model's words, which could paraphrase content).
+
 ## 7. Fail-safes
 
 - Detector error, timeout, model refusal, truncated output or schema failure → Yellow ("could not verify"). Never Green.
@@ -219,6 +229,8 @@ The suggested redaction keeps business content and removes legal substance. Text
 8. A pure legal question with no counsel is Green (D-013). Right call? (AC-03)
 9. Employee dispute prep with no counsel (S-029) is now Green; does Rule 26(b)(3) "by or for a party" change that? (WP-01)
 10. "Send anyway" on Yellow: are the four override reasons the right ones, and should some Yellows (e.g. likely × partial) require attestation instead? (D-014)
+11. Should the bounded downgrade (§6a) also apply to a label on plainly non-legal content (S-007, S-023)? Draft: no; a label gets a human look. (MK-01, D-030)
+12. Is "a lawyer is named but not acting as a lawyer" ever *possible* on its own? Calibration shows raising the *possible* floor to 0.65 would clear S-054 to S-056 in rules-only mode with no misses on the current set, but it rests on 59 scenarios. Not applied. (AC-01, D-030)
 
 ## 9. Authorities
 

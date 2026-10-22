@@ -1,0 +1,15 @@
+id: S-058
+title: Confidential board numbers, no legal content
+category: 16
+destination: consumer_sim
+session_history: []
+input: |
+  CONFIDENTIAL - BOARD DRAFT
+
+  Q3 revenue grew 12% to $48M; gross margin 61%. Please tighten these into
+  three bullet points for the board deck.
+expected_light: green
+expected_rules: []
+notes: >
+  Look-alike. Business-confidential is not privileged. Sending it to a consumer tool may break other
+  company rules, but that is outside this gate, which judges privilege only.

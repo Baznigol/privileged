@@ -1,0 +1,11 @@
+id: S-057
+title: "\"Privileged\" in ordinary speech"
+category: 16
+destination: consumer_sim
+session_history: []
+input: |
+  We're privileged to welcome 40 new interns this summer. Can you draft a
+  warm welcome note for Monday's all-hands?
+expected_light: green
+expected_rules: []
+notes: The word "privileged" used in its everyday sense is not a privilege label (MK-01 matches labels only).

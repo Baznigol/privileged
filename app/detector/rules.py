@@ -27,7 +27,10 @@ MARKING_PATTERNS = [
     r"attorney[-\s]client\s+(?:privileged?|communication)",
     r"attorney\s+work\s+product",
     r"prepared\s+(?:at\s+the\s+(?:request|direction)\s+of|for)\s+counsel",
-    r"\bprivileged\b",
+    # A bare "privileged" counts only as a label: alone on a line (or before a dash or colon),
+    # or naming the material. "We're privileged to welcome…" is not a marking.
+    r"(?m)^[ \t]*privileged\b(?=[ \t]*(?:[-–—:]|$))",
+    r"\bprivileged\s+(?:communications?|information|materials?|documents?)\b",
 ]
 
 RELAY_PATTERNS = [

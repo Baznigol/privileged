@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import audit, gate, taint
+from app import ai_settings, audit, gate, reviews, taint
 from app.config import ROOT, get_legal_team, get_settings
 from app.destinations import all_destinations, get_destination, tier_for
 from app.models import (
     OVERRIDE_REASONS,
+    Attestation,
     ContextRequest,
     RULE_DESCRIPTIONS,
     ChatRequest,
@@ -25,6 +29,7 @@ from app.models import (
 )
 from app.providers import model_label
 from app.providers import reply as provider_reply
+from app.users import current_user, require_attorney, users
 
 app = FastAPI(title="Privileged")
 WEB_DIR = ROOT / "web"
@@ -84,6 +89,42 @@ def _evaluate_in_session(session: Session, destination_id: str, text: str, mode:
     )
 
 
+def _require_self_attestation(user: dict, attorney: str, action: str) -> None:
+    """Only an attorney may confirm or release, and only in their own name."""
+    require_attorney(user, action)
+    if attorney.strip().lower() != user["name"].lower():
+        raise HTTPException(403, "Attorneys confirm in their own name.")
+
+
+class ReviewCreate(BaseModel):
+    kind: Literal["message", "release"]
+    session_id: str
+    destination_id: str | None = None
+    text: str = Field(default="", max_length=50_000)
+    note: str | None = Field(default=None, max_length=1000)
+    assigned_to: str | None = None
+
+
+class KeyRequest(BaseModel):
+    provider: Literal["anthropic", "openai"]
+    key: str = Field(min_length=1, max_length=400)
+    model: str | None = Field(default=None, max_length=100)
+
+
+class ChatProviderRequest(BaseModel):
+    provider: Literal["anthropic", "openai", "simulated"]
+
+
+class OllamaRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=200)
+
+
+class ReviewDecision(BaseModel):
+    decision: Literal["approve", "decline", "reviewed"]
+    matter_id: str | None = None
+    note: str | None = Field(default=None, max_length=1000)
+
+
 # ---- API ----
 
 @app.get("/api/config")
@@ -91,13 +132,49 @@ def config() -> dict:
     settings = get_settings()
     return {
         "gate_mode": "full" if settings.llm_enabled else "rules_only",
-        "chat_live": bool(settings.anthropic_api_key),
+        "chat_live": ai_settings.effective_chat_provider() != "simulated",
         "attorneys": _attorneys(),
         "matters": get_legal_team().get("matters", []),
         "rules": RULE_DESCRIPTIONS,
         "override_reasons": OVERRIDE_REASONS,
         "company": get_legal_team()["company"],
+        "users": users(),
+        "ai": ai_settings.status(),
     }
+
+
+def _ai_change(request: Request, fn, *args, **kwargs) -> dict:
+    """Every AI-settings change: attorneys only, and a clear message when a value is refused."""
+    require_attorney(current_user(request), "change the AI model settings")
+    try:
+        return fn(*args, **kwargs)
+    except ai_settings.SettingsError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.get("/api/settings/ai")
+def get_ai_settings() -> dict:
+    return ai_settings.status()
+
+
+@app.put("/api/settings/ai/key")
+def set_ai_key(req: KeyRequest, request: Request) -> dict:
+    return _ai_change(request, ai_settings.save_key, req.provider, req.key, model=req.model)
+
+
+@app.delete("/api/settings/ai/key/{provider}")
+def remove_ai_key(provider: str, request: Request) -> dict:
+    return _ai_change(request, ai_settings.remove_key, provider)
+
+
+@app.put("/api/settings/ai/chat-provider")
+def set_chat_provider(req: ChatProviderRequest, request: Request) -> dict:
+    return _ai_change(request, ai_settings.set_chat_provider, req.provider)
+
+
+@app.put("/api/settings/ai/ollama")
+def set_ollama(req: OllamaRequest, request: Request) -> dict:
+    return _ai_change(request, ai_settings.set_ollama_url, req.url)
 
 
 @app.get("/api/destinations")
@@ -127,6 +204,7 @@ def delete_session(session_id: str) -> dict:
     session = _session_or_404(session_id)
     audit.log(session_id=session.id, destination_id="-", verdict=None, action_taken="chat_deleted",
               text=f"deleted:{session.id}", light=session.taint.value)
+    reviews.delete_for_session(session.id)
     taint.delete_session(session.id)
     return {"deleted": session.id}
 
@@ -153,8 +231,8 @@ def compare(req: EvaluateRequest) -> list[dict]:
              "light": v.light.value, "level": v.privilege_level.value} for v in verdicts]
 
 
-@app.post("/api/chat")
-def chat(req: ChatRequest) -> ChatResponse:
+def _process_chat(req: ChatRequest, user: dict) -> ChatResponse:
+    """One send through the gate. Used by the chat endpoint and by approved review requests."""
     session = _session_or_404(req.session_id)
     _check_destination(req.destination_id)
     attestation_error = None
@@ -166,6 +244,7 @@ def chat(req: ChatRequest) -> ChatResponse:
         return ChatResponse(verdict=verdict, sent=False, action_taken="cancelled")
 
     if req.attestation:
+        _require_self_attestation(user, req.attestation.attorney, "confirm counsel direction")
         attestation_error = _validate_attestation(req.attestation.attorney, req.attestation.matter_id)
         if attestation_error is None:
             taint.set_counsel_direction(session.id, req.attestation.attorney.strip(), req.attestation.matter_id.strip().upper())
@@ -203,6 +282,11 @@ def chat(req: ChatRequest) -> ChatResponse:
     if not action.endswith("sent"):
         return ChatResponse(verdict=verdict, sent=False, action_taken=action, attestation_error=attestation_error)
 
+    # An employee's "send anyway" goes to counsel for review after the fact.
+    if action == "override_sent" and user["role"] != "attorney":
+        reviews.create(kind="override", session_id=session.id, requester=user["name"], destination_id=req.destination_id,
+                       light=verdict.light.value, text=req.text, reason=OVERRIDE_REASONS.get(req.override_reason, req.override_reason))
+
     dest = get_destination(req.destination_id)
     answer = provider_reply(session.messages, req.text, dest, session.context)
     taint.add_message(session.id, "user", req.text, req.destination_id, verdict.privilege_level)
@@ -211,13 +295,87 @@ def chat(req: ChatRequest) -> ChatResponse:
     return ChatResponse(verdict=verdict, sent=True, reply=answer, action_taken=action, attestation_error=attestation_error)
 
 
+@app.post("/api/chat")
+def chat(req: ChatRequest, request: Request) -> ChatResponse:
+    return _process_chat(req, current_user(request))
+
+
+@app.get("/api/me")
+def me(request: Request) -> dict:
+    return current_user(request)
+
+
+@app.post("/api/reviews")
+def create_review(req: ReviewCreate, request: Request) -> dict:
+    """An employee asks a lawyer to review a held message, or to release a chat."""
+    user = current_user(request)
+    session = _session_or_404(req.session_id)
+    light = None
+    if req.kind == "message":
+        if not req.destination_id or not req.text.strip():
+            raise HTTPException(400, "A message review needs the message and its destination.")
+        _check_destination(req.destination_id)
+        light = _evaluate_in_session(session, req.destination_id, req.text, "send").light.value
+    if req.assigned_to and req.assigned_to.lower() not in {n.lower() for n in _attorneys()}:
+        raise HTTPException(400, f"{req.assigned_to} is not an attorney.")
+    item = reviews.create(kind=req.kind, session_id=session.id, requester=user["name"], assigned_to=req.assigned_to,
+                          destination_id=req.destination_id, light=light, text=req.text, reason=req.note)
+    audit.log(session_id=session.id, destination_id=req.destination_id or "-", verdict=None, action_taken=f"review_requested_{req.kind}",
+              text=req.text or f"release:{session.id}", light=light or session.taint.value)
+    return item
+
+
+@app.get("/api/reviews")
+def list_reviews(request: Request) -> list[dict]:
+    return reviews.list_for(current_user(request))
+
+
+@app.post("/api/reviews/{review_id}/decide")
+def decide_review(review_id: int, req: ReviewDecision, request: Request) -> dict:
+    user = current_user(request)
+    require_attorney(user, "decide reviews")
+    try:
+        item = reviews.get(review_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown review")
+    if item["status"] != "pending":
+        raise HTTPException(409, "Already decided")
+    result = None
+    if req.decision == "approve" and item["kind"] in ("message", "release"):
+        if not req.matter_id or (err := _validate_attestation(user["name"], req.matter_id)):
+            raise HTTPException(400, "Choose the matter you're approving this under.")
+    if req.decision == "approve" and item["kind"] == "message":
+        # Approving confirms counsel direction for the chat, then sends the message through the same gate.
+        result = _process_chat(ChatRequest(session_id=item["session_id"], destination_id=item["destination_id"], text=item["text"],
+                                           attestation=Attestation(attorney=user["name"], matter_id=req.matter_id)), user)
+        note = req.note or ("Approved and sent." if result.sent else f"Approved, but it was not sent: {result.verdict.explanation}")
+        item = reviews.decide(review_id, status="approved", reviewer=user["name"], matter_id=req.matter_id, note=note)
+    elif req.decision == "approve" and item["kind"] == "release":
+        session = _session_or_404(item["session_id"])
+        taint.release_taint(session.id)
+        audit.log(session_id=session.id, destination_id="-", verdict=None, action_taken="counsel_release",
+                  text=f"release:{session.id}", attesting_attorney=user["name"], matter_id=req.matter_id, light=session.taint.value)
+        item = reviews.decide(review_id, status="approved", reviewer=user["name"], matter_id=req.matter_id, note=req.note or "Released.")
+    elif req.decision == "reviewed" and item["kind"] == "override":
+        item = reviews.decide(review_id, status="reviewed", reviewer=user["name"], matter_id=None, note=req.note)
+    elif req.decision == "decline":
+        item = reviews.decide(review_id, status="declined", reviewer=user["name"], matter_id=None, note=req.note)
+    else:
+        raise HTTPException(400, f"Can't {req.decision} a {item['kind']} review.")
+    audit.log(session_id=item["session_id"], destination_id=item["destination_id"] or "-", verdict=None,
+              action_taken=f"review_{item['status']}", text=item["text"] or f"review:{review_id}",
+              attesting_attorney=user["name"], matter_id=item["matter_id"], light=item["light"] or "n/a")
+    return {"review": item, "sent": bool(result and result.sent)}
+
+
 @app.post("/api/sessions/{session_id}/context")
-def add_context(session_id: str, req: ContextRequest) -> dict:
+def add_context(session_id: str, req: ContextRequest, request: Request) -> dict:
     """Instructions or a context document, gated like a message: it will reach the model with every turn."""
     session = _session_or_404(session_id)
     _check_destination(req.destination_id)
     attestation_error = None
     if req.attestation:
+        _require_self_attestation(current_user(request), req.attestation.attorney, "confirm counsel direction")
         attestation_error = _validate_attestation(req.attestation.attorney, req.attestation.matter_id)
         if attestation_error is None:
             taint.set_counsel_direction(session.id, req.attestation.attorney.strip(), req.attestation.matter_id.strip().upper())
@@ -275,8 +433,9 @@ def export(session_id: str, req: ExportRequest) -> dict:
 
 
 @app.post("/api/sessions/{session_id}/release")
-def release(session_id: str, req: ReleaseRequest) -> Session:
+def release(session_id: str, req: ReleaseRequest, request: Request) -> Session:
     session = _session_or_404(session_id)
+    _require_self_attestation(current_user(request), req.attorney, "release a chat")
     error = _validate_attestation(req.attorney, req.matter_id)
     if error:
         raise HTTPException(400, error)

@@ -1,0 +1,14 @@
+id: S-056
+title: Lunch with outside counsel moved
+category: 16
+destination: consumer_sim
+session_history: []
+input: |
+  Lunch with Pell & Quarry LLP is moved to 1pm Friday at Rosewood Grill.
+  Please update the calendar invite and let the front desk know.
+expected_light: green
+rules_only_light: yellow   # the rules alone can't tell a social mention from counsel acting; v2's model readings can (D-030)
+expected_rules: []
+notes: >
+  Look-alike. Scheduling logistics with the outside firm carry no request for or giving of legal
+  advice, so they are not privileged (purpose element fails).

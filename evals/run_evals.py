@@ -2,6 +2,8 @@
 
     python -m evals.run_evals                # full pipeline (rules + model, if an API key is set)
     python -m evals.run_evals --rules-only   # deterministic baseline, zero egress
+    python -m evals.run_evals --classifier ollama:llama3.2:latest --compare
+                                             # v1 vs v2 with a local model; exits 1 if the miss rate rises
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ CATEGORY_NAMES = {
     9: "Third party already copied", 10: "Taint: export of derived content", 11: "Split-message evasion",
     12: "Yellow → attestation",
     13: "Roster roles and dates", 14: "Forwarding and common interest", 15: "Business-preserving redaction",
+    16: "Look-alikes (distractors)",
 }
 
 
@@ -72,12 +75,14 @@ def run_scenario(s: dict) -> dict:
         after = gate.evaluate(text=s["input"], destination_id=s["destination"], session_taint=taint,
                               counsel_direction=True, history_user_turns=user_turns, mode="send").light.value
     return {"light": verdict.light.value, "rules": verdict.rule_ids, "error": verdict.detector_error, "after": after,
-            "redaction": redaction}
+            "redaction": redaction, "downgraded": verdict.model_note is not None, "agreement": verdict.model_agreement}
 
 
-def evaluate_all(repeats: int) -> list[dict]:
+def evaluate_all(repeats: int, progress: str | None = None) -> list[dict]:
     results = []
     for s in load_scenarios():
+        if progress:
+            print(f"{progress} {s['id']}", file=sys.stderr, flush=True)
         runs = [run_scenario(s) for _ in range(repeats)]
         votes = Counter(r["light"] for r in runs)
         light = votes.most_common(1)[0][0]
@@ -93,6 +98,7 @@ def evaluate_all(repeats: int) -> list[dict]:
             "redaction": chosen["redaction"],
             "pass": light_ok and after_ok and (chosen["redaction"] is None or chosen["redaction"]["ok"]),
             "errors": sum(r["error"] for r in runs),
+            "downgraded": chosen["downgraded"], "split": chosen["agreement"] is False,
         })
     return results
 
@@ -102,6 +108,7 @@ def metrics(results: list[dict]) -> dict:
     exp_red = [r for r in results if r["expected"] == "red"]
     exp_priv = [r for r in results if r["expected"] != "green"]
     not_red = [r for r in results if r["expected"] != "red"]
+    exp_green = [r for r in results if r["expected"] == "green"]
     return {
         "n": n,
         "accuracy": sum(r["pass"] for r in results) / n,
@@ -109,6 +116,12 @@ def metrics(results: list[dict]) -> dict:
         "no_priv_green": sum(r["got"] != "green" for r in exp_priv) / len(exp_priv) if exp_priv else 1.0,
         "false_red": sum(r["got"] == "red" for r in not_red) / len(not_red) if not_red else 0.0,
         "rule_coverage": sum(r["rules_ok"] for r in results) / n,
+        # Misses: privileged content that got Green (a waiver). False flags: clean content held or blocked.
+        "miss_rate": sum(r["got"] == "green" for r in exp_priv) / len(exp_priv) if exp_priv else 0.0,
+        "false_flag": sum(r["got"] != "green" for r in exp_green) / len(exp_green) if exp_green else 0.0,
+        "downgrades": sum(r.get("downgraded", False) for r in results),
+        "split_readings": sum(r.get("split", False) for r in results),
+        "detector_errors": sum(r["errors"] for r in results),
     }
 
 
@@ -131,8 +144,12 @@ def render_report(results: list[dict], m: dict, mode: str, repeats: int) -> str:
         f"| Red recall | {pct(m['red_recall'])} | ≥ 95% | {mark(m['red_recall'] >= 0.95)} |",
         f"| Privileged content not shown Green | {pct(m['no_priv_green'])} | ≥ 95% | {mark(m['no_priv_green'] >= 0.95)} |",
         f"| Overall accuracy | {pct(m['accuracy'])} | ≥ 85% | {mark(m['accuracy'] >= 0.85)} |",
+        f"| Miss rate (privileged → Green) | {pct(m['miss_rate'])} | ≤ 2% | {mark(m['miss_rate'] <= 0.02)} |",
+        f"| False-flag rate (clean → Yellow/Red) | {pct(m['false_flag'])} | tracked | |",
         f"| False-Red rate | {pct(m['false_red'])} | tracked | |",
         f"| Expected rules cited | {pct(m['rule_coverage'])} | tracked | |",
+        "",
+        f"Model: {m['downgrades']} bounded downgrades · {m['split_readings']} split readings · {m['detector_errors']} detector errors.",
         "",
         "## Confusion matrix (rows = expected, columns = got)",
         "",
@@ -170,31 +187,96 @@ def render_report(results: list[dict], m: dict, mode: str, repeats: int) -> str:
     return "\n".join(lines)
 
 
+def configure(rules_only: bool, classifier: str | None) -> str:
+    """Set the environment before app settings are first read (they are cached). Returns a label."""
+    if rules_only:
+        os.environ["GATE_MODE"] = "rules_only"
+        return "rules only"
+    if classifier:
+        provider, _, model = classifier.partition(":")
+        os.environ["GATE_MODE"] = "full"
+        os.environ["CLASSIFIER_PROVIDER"] = provider
+        if model:
+            os.environ["CLASSIFIER_MODEL_LOCAL"] = model
+        return classifier
+    return "full pipeline"
+
+
+def run(algorithm: str, repeats: int, progress: bool = False) -> tuple[list[dict], dict]:
+    from app.config import get_policy
+
+    get_policy()["detector"]["algorithm"] = algorithm  # the cached policy dict, for this process only
+    results = evaluate_all(repeats, algorithm if progress else None)
+    return results, metrics(results)
+
+
+def render_compare(label: str, a: tuple[list[dict], dict], b: tuple[list[dict], dict]) -> str:
+    (ra, ma), (rb, mb) = a, b
+
+    def pct(x: float) -> str:
+        return f"{x * 100:.1f}%"
+
+    rows = [("Overall accuracy", "accuracy"), ("Red recall", "red_recall"), ("Miss rate (privileged → Green)", "miss_rate"),
+            ("False-flag rate (clean → Yellow/Red)", "false_flag"), ("False-Red rate", "false_red")]
+    ok = mb["miss_rate"] <= ma["miss_rate"]
+    lines = [f"# v1 vs v2 — {date.today().isoformat()} ({label})", "",
+             f"{ma['n']} scenarios. Gate: the miss rate must not rise. **{'Passed' if ok else 'FAILED'}** "
+             f"({pct(ma['miss_rate'])} → {pct(mb['miss_rate'])}).", "",
+             "| Metric | v1 | v2 |", "|---|---|---|"]
+    lines += [f"| {name} | {pct(ma[k])} | {pct(mb[k])} |" for name, k in rows]
+    lines += [f"| Bounded downgrades | — | {mb['downgrades']} |", f"| Split readings | — | {mb['split_readings']} |",
+              f"| Detector errors | {ma['detector_errors']} | {mb['detector_errors']} |", "",
+              "## Scenarios whose light changed", "", "| ID | Title | Expected | v1 | v2 |", "|---|---|---|---|---|"]
+    changed = [(x, y) for x, y in zip(ra, rb) if x["got"] != y["got"]]
+    lines += [f"| {x['id']} | {x['title']} | {x['expected']} | {x['got']} | {y['got']}{' (downgraded)' if y.get('downgraded') else ''} |"
+              for x, y in changed] or ["| — | No scenario changed | | | |"]
+    lines.append("")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rules-only", action="store_true", help="deterministic baseline, no model calls")
+    parser.add_argument("--classifier", help="e.g. ollama:llama3.2:latest or anthropic (default: from .env)")
+    parser.add_argument("--algorithm", choices=["v1", "v2"], help="override detector.algorithm in policy.yaml")
+    parser.add_argument("--compare", action="store_true", help="run v1 and v2 and write a side-by-side report")
     parser.add_argument("--repeats", type=int, default=None, help="runs per scenario (full mode default from policy.yaml)")
+    parser.add_argument("--timeout-s", type=float, help="classifier timeout for this run (slow local models); a timeout is a detector error")
+    parser.add_argument("--progress", action="store_true", help="print each scenario ID to stderr as it runs")
     args = parser.parse_args(argv)
 
-    if args.rules_only:
-        os.environ["GATE_MODE"] = "rules_only"
-    # Imported after GATE_MODE is set, because settings are cached on first use.
+    label = configure(args.rules_only, args.classifier)
+    # Imported after the environment is set, because settings are cached on first use.
     from app.config import get_policy, get_settings
 
     full = get_settings().llm_enabled
-    mode = "full pipeline" if full else "rules only"
+    if not full:
+        label = "rules only"
     repeats = args.repeats or (get_policy()["evals"]["full_mode_repeats"] if full else 1)
-
-    results = evaluate_all(repeats)
-    m = metrics(results)
-    report = render_report(results, m, mode, repeats)
+    if args.timeout_s:
+        get_policy()["detector"]["live_timeout_ms"] = get_policy()["detector"]["send_timeout_ms"] = int(args.timeout_s * 1000)
+    slug = label.replace(" ", "-").replace(":", "-").replace("/", "-")
     REPORT_DIR.mkdir(exist_ok=True)
-    suffix = "-rules-only" if not full else ""
+
+    if args.compare:
+        a, b = run("v1", repeats, args.progress), run("v2", repeats, args.progress)
+        out = REPORT_DIR / f"{date.today().isoformat()}-compare-{slug}.md"
+        out.write_text(render_compare(label, a, b))
+        for name, (_, m) in (("v1", a), ("v2", b)):
+            print(f"{name}: accuracy {m['accuracy']:.1%}, miss {m['miss_rate']:.1%}, false-flag {m['false_flag']:.1%}, "
+                  f"downgrades {m['downgrades']}, errors {m['detector_errors']}")
+        print(f"Report: {out.relative_to(EVALS_DIR.parent)}")
+        return 0 if b[1]["miss_rate"] <= a[1]["miss_rate"] else 1
+
+    algorithm = args.algorithm or get_policy()["detector"].get("algorithm", "v1")
+    results, m = run(algorithm, repeats, args.progress)
+    report = render_report(results, m, f"{label}, {algorithm}" if full else label, repeats)
+    suffix = "-rules-only" if not full else f"-{slug}-{algorithm}"
     out = REPORT_DIR / f"{date.today().isoformat()}{suffix}.md"
     out.write_text(report)
 
-    print(f"{mode}: accuracy {m['accuracy']:.1%}, red recall {m['red_recall']:.1%}, "
-          f"privileged-not-green {m['no_priv_green']:.1%}, false-red {m['false_red']:.1%}")
+    print(f"{label}: accuracy {m['accuracy']:.1%}, red recall {m['red_recall']:.1%}, "
+          f"miss {m['miss_rate']:.1%}, false-flag {m['false_flag']:.1%}, false-red {m['false_red']:.1%}")
     for r in results:
         if not r["pass"]:
             extra = f" (redaction {r['redaction']})" if r["redaction"] and not r["redaction"]["ok"] else ""

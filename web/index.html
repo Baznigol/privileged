@@ -27,6 +27,19 @@
       <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
       New chat
     </button>
+    <button class="nav-item" id="open-reviews">
+      <svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+      Reviews
+      <span class="nav-count" id="reviews-count" hidden></span>
+    </button>
+    <button class="nav-item" id="open-audit">
+      <svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 12h6M9 16h4"/></svg>
+      Privilege log
+    </button>
+    <div class="sidebar-label">Recent</div>
+    <nav class="session-list" id="session-list" aria-label="Chats"></nav>
+    <button class="see-all" id="see-all-chats" hidden>See all chats</button>
+    <div class="sidebar-label">Learn</div>
     <button class="nav-item" id="open-tour">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>
       Guided tour
@@ -35,15 +48,22 @@
       <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
       Example cases
     </button>
-    <button class="nav-item" id="open-audit">
-      <svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 12h6M9 16h4"/></svg>
-      Privilege log
-    </button>
-    <div class="sidebar-label">Chats</div>
-    <nav class="session-list" id="session-list" aria-label="Chats"></nav>
     <div class="sidebar-foot">
-      <div class="gate-chip" id="gate-chip">Rules only</div>
-      <div class="user-row"><span class="avatar">R</span><span>Richard</span></div>
+      <button class="gate-chip" id="gate-chip" type="button">Rules only</button>
+      <button class="user-row" id="user-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="avatar" id="user-avatar">?</span>
+        <span class="user-text"><span id="user-name">…</span><span class="user-role" id="user-role"></span></span>
+        <svg viewBox="0 0 24 24" class="user-chev"><path d="m7 15 5-5 5 5"/></svg>
+      </button>
+      <div class="menu user-menu" id="user-menu" role="menu" hidden>
+        <div class="menu-label">Signed in as (demo)</div>
+        <div id="user-list"></div>
+        <div class="menu-sep"></div>
+        <button type="button" role="menuitem" id="open-key">
+          <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>
+          AI models
+        </button>
+      </div>
     </div>
   </aside>
 
@@ -56,9 +76,13 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
       </button>
       <div class="topbar-title" id="topbar-title">Privileged</div>
+      <div class="topbar-matter" id="topbar-matter"></div>
       <div class="taint-badge" id="taint-badge" data-level="none" title="Session taint (TT-01): the highest privilege level that has entered this chat.">
         <span class="dot"></span><span id="taint-text">Session clean</span>
       </div>
+      <button class="icon-btn" id="toggle-panel" title="Details panel" aria-label="Toggle the details panel">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+      </button>
     </header>
 
     <!-- Chat view -->
@@ -66,7 +90,7 @@
       <div class="scroll" id="scroll">
         <div class="empty-state" id="empty-state">
           <span class="hero-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <h1>How can I help, Richard?</h1>
+          <h1 id="greeting">How can I help?</h1>
         </div>
         <div class="thread" id="thread"></div>
       </div>
@@ -125,10 +149,6 @@
         </div>
 
         <div class="empty-links" id="empty-links">
-          <button type="button" class="link-btn" id="start-tour-empty">Take the 2-minute tour</button>
-          <span aria-hidden="true">·</span>
-          <button type="button" class="link-btn" id="browse-scenarios">See example cases</button>
-          <span aria-hidden="true">·</span>
           <span class="plus-wrap">
             <button type="button" class="link-btn" id="examples-btn" aria-haspopup="menu">Try an example</button>
             <div class="menu examples-menu" id="examples" role="menu" hidden></div>
@@ -170,6 +190,31 @@
       <div id="scenario-groups"></div>
     </section>
 
+    <!-- All chats -->
+    <section class="page-view chats-page" id="chats-view" hidden>
+      <div class="ex-head">
+        <h2>All chats</h2>
+        <p class="page-sub">Chats that contain privileged material are labelled, and their titles are hidden. Show titles only where no one else can see your screen.</p>
+      </div>
+      <div class="ex-toolbar">
+        <label class="sc-search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="chats-search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off">
+        </label>
+        <label class="switch"><input type="checkbox" id="chats-reveal"><span class="switch-ui" aria-hidden="true"></span>Show titles of privileged chats</label>
+      </div>
+      <div class="ex-list" id="chats-list"></div>
+    </section>
+
+    <!-- Reviews -->
+    <section class="page-view reviews-page" id="reviews-view" hidden>
+      <div class="ex-head">
+        <h2>Reviews</h2>
+        <p class="page-sub" id="reviews-sub"></p>
+      </div>
+      <div id="reviews-list"></div>
+    </section>
+
     <!-- Audit view -->
     <section class="page-view" id="audit-view" hidden>
       <div class="audit-head">
@@ -206,7 +251,7 @@
   <div class="modal-inner">
     <div class="modal-head">
       <div>
-        <span class="badge yellow">! Review needed</span>
+        <span class="badge yellow">Review needed !</span>
         <h2 id="yellow-title">Choose how to proceed</h2>
       </div>
       <button type="button" class="icon-btn" id="close-yellow" aria-label="Close">
@@ -216,21 +261,32 @@
     <p class="modal-expl" id="yellow-explanation"></p>
     <div class="tour-hint" id="modal-tour-hint" hidden></div>
 
+    <!-- Attorneys confirm in their own name; everyone else asks a lawyer. -->
     <section class="choice" id="choice-attest">
-      <div class="choice-head"><h3>Attest counsel direction</h3><span class="tag">Recommended</span></div>
-      <p class="choice-sub">Confirm a lawyer directed this use of AI. It upgrades this chat to protected and is recorded in the privilege log (KV-01; untested for AI).</p>
+      <div class="choice-head"><h3>Confirm counsel direction</h3></div>
+      <p class="choice-sub" id="attest-sub"></p>
       <div class="field-col">
-        <label for="attest-attorney">Attorney</label>
-        <select id="attest-attorney"></select>
         <label for="attest-matter">Matter</label>
         <select id="attest-matter"></select>
       </div>
       <p class="error" id="attest-error" hidden></p>
-      <button type="button" class="btn primary" id="do-attest">Attest and send</button>
+      <button type="button" class="btn primary" id="do-attest">Confirm and send</button>
+    </section>
+
+    <section class="choice" id="choice-ask">
+      <div class="choice-head"><h3>Ask a lawyer</h3></div>
+      <p class="choice-sub">A lawyer looks at it. If they approve, it's sent for you and recorded in the privilege log.</p>
+      <div class="field-col">
+        <label for="ask-attorney">Lawyer</label>
+        <select id="ask-attorney"></select>
+        <label for="ask-note">Note <span class="muted">(optional)</span></label>
+        <input id="ask-note" maxlength="300" placeholder="What do you need it for?">
+      </div>
+      <button type="button" class="btn primary" id="do-ask">Send to the lawyer</button>
     </section>
 
     <section class="choice" id="choice-switch" hidden>
-      <div class="choice-head"><h3>Use a protected workspace</h3><span class="tag">Recommended</span></div>
+      <div class="choice-head"><h3>Use a protected workspace</h3></div>
       <p class="choice-sub">Attestation can't make a consumer or broadly shared tool confidential. Send this to the Counsel-directed workspace instead.</p>
       <button type="button" class="btn primary" id="do-switch">Switch to Counsel-directed workspace and send</button>
     </section>
@@ -238,11 +294,10 @@
     <section class="choice" id="choice-override">
       <h3>Send anyway</h3>
       <p class="choice-sub">If you've checked and it isn't privileged, send it. Your reason is recorded in the privilege log.</p>
-      <div class="field-col">
-        <label for="override-reason">Reason</label>
-        <select id="override-reason"></select>
+      <div class="inline-row">
+        <select id="override-reason" aria-label="Reason"></select>
+        <button type="button" class="btn" id="do-override">Send anyway</button>
       </div>
-      <button type="button" class="btn" id="do-override">Send anyway</button>
     </section>
 
     <section class="choice" id="choice-redact">
@@ -255,6 +310,23 @@
     <div class="modal-foot">
       <button type="button" class="btn ghost" id="do-cancel">Cancel, don't send</button>
     </div>
+  </div>
+</dialog>
+
+<!-- AI models -->
+<dialog class="modal key-modal" id="key-modal" aria-labelledby="key-title">
+  <div class="modal-inner">
+    <div class="modal-head">
+      <h2 id="key-title">AI models</h2>
+      <button type="button" class="icon-btn" id="close-key" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <p class="modal-expl">The privilege check always runs on the rules. Claude, if added, also reads each message. Any of these can answer chats.</p>
+    <div class="providers" id="providers"></div>
+    <div class="answers-row" id="answers-row">
+      <span>Chat replies come from</span>
+      <select id="chat-provider" aria-label="Chat replies come from"></select>
+    </div>
+    <p class="key-note" id="key-note"></p>
   </div>
 </dialog>
 

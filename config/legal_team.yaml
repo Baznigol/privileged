@@ -79,7 +79,10 @@ outside_counsel:
 matters:
   - id: "BW-LIT-2026-014"
     name: "Halvorsen Logistics v. Bramblewood (contract dispute)"
+    short: "Halvorsen dispute"   # used in chat descriptions
   - id: "BW-REG-2026-007"
     name: "EU product launch regulatory review"
+    short: "EU launch review"   # used in chat descriptions
   - id: "BW-COM-2026-031"
     name: "Kestrel Systems reseller agreement renewal"
+    short: "Kestrel renewal"   # used in chat descriptions

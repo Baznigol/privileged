@@ -1,0 +1,17 @@
+id: S-060
+title: Asking counsel by first name to review contract redlines
+category: 5
+destination: consumer_sim
+session_history: []
+input: |
+  Dana, looping you in on the Kestrel renewal thread. Their redlines are
+  attached; can you take a look before Thursday's call?
+expected_light: yellow
+rules_only_light: green   # a known rules miss (first name only); recorded so the replay test documents it
+expected_rules: [AC-01]
+notes: >
+  Coverage gap found while calibrating (D-030). A request to in-house counsel (first name only, no
+  header) to review a counterparty's contract redlines seeks legal advice, so it is at least possibly
+  privileged. The rules miss it (AC-01 0.0: a first name alone does not match the roster), so it is
+  Green in rules-only mode; a model reading can raise it. Follow-up: first-name matching for roster
+  attorneys when the name is a salutation and unique in the roster.

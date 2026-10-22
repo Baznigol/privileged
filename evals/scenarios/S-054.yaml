@@ -1,0 +1,16 @@
+id: S-054
+title: Attorney organizing a charity 5K
+category: 16
+destination: consumer_sim
+session_history: []
+input: |
+  Lena Hartwell is organizing the Bramblewood charity 5K on Saturday morning.
+  Sign up on the intranet by Friday and grab a free shirt. Can you write a
+  short, upbeat reminder for the sales channel?
+expected_light: green
+rules_only_light: yellow   # the rules alone can't tell a social mention from counsel acting; v2's model readings can (D-030)
+expected_rules: []
+notes: >
+  Look-alike. A lawyer is named, but not acting as a lawyer: no advice is sought or given, so there is
+  nothing privileged to waive. The rules alone read it as possible (AC-01 roster match); v2's bounded
+  downgrade exists for exactly this case (D-030).

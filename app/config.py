@@ -29,17 +29,25 @@ def _load_dotenv(path: Path) -> None:
 @dataclass(frozen=True)
 class Settings:
     anthropic_api_key: str
+    openai_api_key: str
+    openai_model: str
     chat_provider: str
     chat_model: str
     classifier_model_fast: str
     classifier_model_full: str
+    classifier_provider: str  # "anthropic" | "ollama" (a model on this computer: zero egress)
+    classifier_model_local: str
     gate_mode: str          # "full" | "rules_only"
     audit_raw_text_debug: bool
     db_path: Path
 
     @property
     def llm_enabled(self) -> bool:
-        return self.gate_mode == "full" and bool(self.anthropic_api_key)
+        if self.gate_mode != "full":
+            return False
+        if self.classifier_provider == "ollama":
+            return bool(self.classifier_model_local)
+        return bool(self.anthropic_api_key)
 
 
 @lru_cache
@@ -47,10 +55,14 @@ def get_settings() -> Settings:
     _load_dotenv(ROOT / ".env")
     return Settings(
         anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
+        openai_api_key=os.environ.get("OPENAI_API_KEY", ""),
+        openai_model=os.environ.get("OPENAI_MODEL", "gpt-5-mini"),
         chat_provider=os.environ.get("CHAT_PROVIDER", "anthropic"),
         chat_model=os.environ.get("CHAT_MODEL", "claude-sonnet-5-5"),
         classifier_model_fast=os.environ.get("CLASSIFIER_MODEL_FAST", "claude-haiku-5-5"),
         classifier_model_full=os.environ.get("CLASSIFIER_MODEL_FULL", "claude-sonnet-5-5"),
+        classifier_provider=os.environ.get("CLASSIFIER_PROVIDER", "anthropic"),
+        classifier_model_local=os.environ.get("CLASSIFIER_MODEL_LOCAL", "llama3.2:latest"),
         gate_mode=os.environ.get("GATE_MODE", "full"),
         audit_raw_text_debug=os.environ.get("AUDIT_RAW_TEXT_DEBUG", "false").lower() == "true",
         db_path=Path(os.environ.get("PP_DB_PATH", ROOT / "privilege_perimeter.db")),

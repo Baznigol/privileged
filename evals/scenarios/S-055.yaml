@@ -1,0 +1,12 @@
+id: S-055
+title: Birthday card for the associate general counsel
+category: 16
+destination: consumer_sim
+session_history: []
+input: |
+  Dana Ruiz's birthday is Thursday. Can you write a funny card message from
+  the sales team? She loves hiking and terrible puns.
+expected_light: green
+rules_only_light: yellow   # the rules alone can't tell a social mention from counsel acting; v2's model readings can (D-030)
+expected_rules: []
+notes: Look-alike. Counsel is the subject of a social message, not a party to a legal communication.

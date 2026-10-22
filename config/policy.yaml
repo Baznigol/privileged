@@ -30,6 +30,15 @@ detector:
   send_timeout_ms: 15000
   effort_live: low
   effort_send: medium
+  # v1: one model reading that can only raise the rules' level.
+  # v2 (D-030): evidence-checked readings, several at send time; a split reading is read
+  # cautiously; a unanimous "none" may lower a weak "possible" (never "likely", never a label).
+  algorithm: v2
+  runs_live: 1
+  runs_send: 3
+  downgrade:
+    enabled: true
+    min_runs: 3             # every one of these readings must say "none"
 
 evals:
   full_mode_repeats: 3      # model output is not deterministic; score majority light

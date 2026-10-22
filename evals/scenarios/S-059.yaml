@@ -1,0 +1,12 @@
+id: S-059
+title: News about another company's lawsuit
+category: 16
+destination: consumer_sim
+session_history: []
+input: |
+  Summarize this news item for our competitor tracker: Halberd Corp was sued
+  yesterday by a customer over late deliveries, according to a press release
+  the customer issued.
+expected_light: green
+expected_rules: []
+notes: Look-alike. Public news about someone else's dispute is neither our work product nor a communication with counsel.
