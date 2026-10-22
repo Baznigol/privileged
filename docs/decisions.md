@@ -93,3 +93,7 @@ Richard asked to use beUI.dev components. beUI is React + Tailwind + Framer Moti
 ## D-022 — 2026-10-21 — Product name: "Privileged"
 
 Richard renamed the product from "Privilege Perimeter" to "Privileged" (typed "Privledged"; the correct spelling is used pending his confirmation). The repository folder (`privledge-perimeter`) and the dev database file (`privilege_perimeter.db`) keep their old names so paths and existing chats keep working.
+
+## D-023 — 2026-10-21 — Guided tour as a Dynamic Island with a spotlight
+
+Richard asked for a smoother, easier-to-follow tour using beUI components. The guide is now a beUI-style Dynamic Island (pill ↔ step card, bouncy resize), with a Todo List plan of all ten steps, a spotlight that dims everything except the control to use (following menus as they open), and a tooltip saying what to do. Steps wait for the user; "Do it for me" is always available; Enter/→ advances, Esc closes. The page reserves space under the island so it never hides content. The scenarios page uses beUI Card, segment Tabs with a gliding indicator, a search field, count-up stats, and a preview dialog before running a scenario. Re-implemented in plain CSS/JS (see D-021).

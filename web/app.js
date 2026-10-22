@@ -541,8 +541,8 @@ function wire() {
   $("#close-audit").addEventListener("click", showChat);
   $("#open-scenarios").addEventListener("click", showScenarios);
   $("#browse-scenarios").addEventListener("click", showScenarios);
-  $("#close-scenarios").addEventListener("click", showChat);
   $("#start-tour").addEventListener("click", () => startTour());
+  $("#scenario-search").addEventListener("input", (e) => { scenarioQuery = e.target.value.trim(); renderScenarioGroups(); });
   $("#start-tour-empty").addEventListener("click", () => startTour());
   $("#collapse-sidebar").addEventListener("click", () => $("#app").classList.add("sidebar-closed"));
   $("#open-sidebar").addEventListener("click", () => $("#app").classList.remove("sidebar-closed"));
@@ -638,65 +638,136 @@ async function init() {
 
 init().catch((e) => toast(`Could not start: ${e.message}`));
 
-// ---------- coach: shared by the guided tour and the scenario guide ----------
+// ---------- guide: a Dynamic Island + spotlight, shared by the tour and the scenario guide ----------
 
-const coach = { timer: null, target: null };
+const guide = { timer: null, raf: null, target: null, expanded: true, planOpen: false, render: null };
+const ICON = {
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  min: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
 
-function clearTarget() {
-  if (coach.target) coach.target.classList.remove("tour-target");
-  coach.target = null;
+/** Reserve space under the island so it never covers the content the user should look at. */
+function reserveGuideSpace(h) {
+  document.body.classList.add("guide-on");
+  document.documentElement.style.setProperty("--guide-h", `${Math.round(h) + 20}px`);
 }
 
-function highlight(selector) {
-  clearTarget();
-  if (!selector) return;
-  const node = typeof selector === "function" ? selector() : $(selector);
-  if (node) {
-    node.classList.add("tour-target");
-    coach.target = node;
-    node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+/** Swap the island's content and morph its size (beUI Dynamic Island: bouncy shell resize, blur crossfade). */
+function islandShow(node) {
+  const wrap = $("#island-wrap"), island = $("#island"), inner = $("#island-inner");
+  const wasHidden = wrap.hidden;
+  wrap.hidden = false;
+  const from = island.getBoundingClientRect();
+  node.classList.add("swap");
+  inner.replaceChildren(node);
+  const w = inner.scrollWidth, h = Math.min(inner.scrollHeight, window.innerHeight - 24);
+  reserveGuideSpace(h);
+  if (wasHidden || !from.width) {
+    island.style.width = w + "px"; island.style.height = h + "px";
+    return;
   }
+  island.style.width = from.width + "px"; island.style.height = from.height + "px";
+  requestAnimationFrame(() => { island.style.width = w + "px"; island.style.height = h + "px"; });
 }
 
-function stopCoach() {
-  clearInterval(coach.timer);
-  coach.timer = null;
-  clearTarget();
-  $("#coach").hidden = true;
+/** Re-measure after content inside the island changes (e.g. the comparison loads). */
+function islandFit() {
+  const island = $("#island"), inner = $("#island-inner");
+  island.style.width = inner.scrollWidth + "px";
+  const h = Math.min(inner.scrollHeight, window.innerHeight - 24);
+  island.style.height = h + "px";
+  reserveGuideSpace(h);
+}
+
+function resolveTarget(t) { return typeof t === "function" ? t() : t ? $(t) : null; }
+
+/** Dim everything except the element to act on, with a short tooltip.
+ * Glides when the target changes; snaps while the same target moves (so layout shifts never lag). */
+function spotlight(target, tip = "", { soft = false } = {}) {
+  stopSpotlight();
+  const node = resolveTarget(target);
+  if (!node) return;
+  guide.spec = target;  // re-resolved continuously, so the light follows menus as they open
+  guide.target = null;
+  node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const spot = $("#spotlight");
+  $("#spot-tip").textContent = tip;
+  spot.classList.toggle("soft", soft);
+  spot.classList.remove("glide");
+  spot.hidden = false;
+  const place = () => {
+    const now = resolveTarget(guide.spec);
+    if (!now || !document.body.contains(now)) return;
+    if (now !== guide.target) {
+      // New target: glide to it (but not on the very first placement).
+      if (guide.target) { spot.classList.add("glide"); clearTimeout(guide.glideT); guide.glideT = setTimeout(() => spot.classList.remove("glide"), 480); }
+      guide.target = now;
+    }
+    const r = now.getBoundingClientRect(), pad = 6;
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+    spot.classList.toggle("tip-below", r.top < 140);
+  };
+  const loop = () => { place(); guide.raf = requestAnimationFrame(loop); };
+  loop();
+  guide.tick = setInterval(place, 120);  // fallback when animation frames are throttled
+}
+
+function stopSpotlight() {
+  cancelAnimationFrame(guide.raf);
+  clearInterval(guide.tick);
+  guide.raf = null;
+  guide.target = null;
+  guide.spec = null;
+  $("#spotlight").hidden = true;
+}
+
+function stopGuide() {
+  clearInterval(guide.timer);
+  guide.timer = null;
+  stopSpotlight();
+  $("#island-wrap").hidden = true;
   $("#modal-tour-hint").hidden = true;
+  document.body.classList.remove("guide-on");
   state.tour = null;
   state.scenario = null;
+  guide.render = null;
 }
 
 /** Poll until check() is true, then call done(). Polling keeps it robust to however the user acts. */
 function waitFor(check, done) {
-  clearInterval(coach.timer);
-  coach.timer = setInterval(() => {
+  clearInterval(guide.timer);
+  guide.timer = setInterval(() => {
     let ok = false;
     try { ok = check(); } catch (_) { ok = false; }
-    if (ok) { clearInterval(coach.timer); coach.timer = null; done(); }
-  }, 300);
+    if (ok) { clearInterval(guide.timer); guide.timer = null; done(); }
+  }, 250);
 }
 
-function coachCard({ step, progress, title, context, instruction, done, learn, result, extra, actions = [] }) {
-  const c = $("#coach");
-  const parts = [
-    el("div", { class: "coach-head" }, el("span", { class: "coach-step" }, step),
-      el("span", { class: "coach-tools" },
-        el("button", { class: "icon-btn", "aria-label": "Minimize guide", title: "Minimize / expand", on: { click: () => c.classList.toggle("collapsed") } }, svgIcon('<path d="M5 12h14"/>')),
-        el("button", { class: "icon-btn", "aria-label": "Close guide", title: "Close guide", on: { click: stopCoach } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>')))),
-    progress !== undefined ? el("div", { class: "coach-progress" }, el("span", { style: `width:${Math.round(progress * 100)}%` })) : null,
-    el("h3", {}, title),
-    context ? el("p", { class: "context" }, context) : null,
-    instruction ? el("div", { class: `instruction${done ? " done" : ""}` }, el("span", { class: "num" }, done ? "✓" : "→"), el("span", {}, instruction)) : null,
-    !done && instruction ? el("div", { class: "waiting" }, "Waiting for you… or use “Do it for me”.") : null,
-    result || null,
-    learn && done ? el("p", { class: "learn" }, learn) : null,
-    extra || null,
-    actions.length ? el("div", { class: "row" }, actions.map((a) => el("button", { class: `btn${a.primary ? " primary" : ""}${a.ghost ? " ghost" : ""}`, on: { click: a.run } }, a.label))) : null,
-  ];
-  c.replaceChildren(...parts.filter(Boolean));
-  c.hidden = false;
+function islandTop(eyebrow) {
+  return el("div", { class: "isl-top" },
+    el("span", { class: "eyebrow" }, eyebrow),
+    el("button", { class: "isl-btn", title: "Minimize", "aria-label": "Minimize guide", on: { click: () => { guide.expanded = false; guide.render?.(); } } }, svgIcon(ICON.min)),
+    el("button", { class: "isl-btn", title: "Close guide", "aria-label": "Close guide", on: { click: stopGuide } }, svgIcon(ICON.close)));
+}
+
+function islandPill(progress, label, sub) {
+  return el("button", { class: "isl-pill", "aria-label": "Expand guide", on: { click: () => { guide.expanded = true; guide.render?.(); } } },
+    el("span", { class: "ring", style: `--p:${Math.round(progress * 100)}` }),
+    el("span", {}, label), sub ? el("span", { class: "muted2" }, sub) : null,
+    el("span", { class: "chev" }, svgIcon(ICON.down)));
+}
+
+function islandButtons(actions) {
+  return el("div", { class: "isl-actions" }, actions.map((a) => a === "grow" ? el("span", { class: "grow" })
+    : el("button", { class: `ibtn${a.primary ? " primary" : ""}${a.ghost ? " ghost" : ""}`, on: { click: a.run } }, a.label, a.kbd ? el("kbd", {}, a.kbd) : null)));
+}
+
+/** "Waiting for you" plus a fallback action, for steps the user hasn't done yet. */
+function waitingRow(doIt) {
+  return el("div", { class: "isl-actions" }, el("span", { class: "waiting" }, el("i"), "Waiting for you"), el("span", { class: "grow" }),
+    el("button", { class: "ibtn", on: { click: doIt } }, "Do it for me"));
 }
 
 function coachModalHint() {
@@ -708,6 +779,15 @@ function coachModalHint() {
   if (text) hint.textContent = text;
 }
 
+// Enter / → for the next step once a step is done; Esc closes the guide.
+document.addEventListener("keydown", (e) => {
+  if (!guide.render) return;
+  const typing = e.target.closest?.("input, textarea, select");
+  if (e.key === "Escape" && !document.querySelector("dialog[open]")) { stopGuide(); return; }
+  if (typing) return;
+  if ((e.key === "Enter" || e.key === "ArrowRight") && state.tour?.done) { e.preventDefault(); nextTourStep(); }
+});
+
 // ---------- guided tour ----------
 
 const ADVICE = EXAMPLES[0].text;
@@ -715,16 +795,18 @@ const lastAssistantExport = () => [...document.querySelectorAll(".msg.assistant 
 
 const TOUR = [
   {
+    tip: "Click, then pick “Counsel's advice email”",
     title: "Paste counsel's advice",
     context: "You're a business user about to ask a consumer chatbot for help with an email from the Associate General Counsel.",
     instruction: "Below the message box, click “Try an example”, then “Counsel's advice email”.",
-    target: "#examples-btn",
+    target: () => ($("#examples").hidden ? $("#examples-btn") : $("#examples button")),
     setup: async () => { await newSession(); $("#destination").value = "consumer_sim"; },
     check: () => $("#input").value.includes("Dana Ruiz"),
     doIt: () => { setInput(ADVICE); liveEvaluate(); },
     learn: "Watch the light next to the destination: it reads the text as you type. Counsel is the sender (AC-01), the text gives legal advice (AC-03), and it is kept confidential (AC-02).",
   },
   {
+    tip: "Send it",
     title: "Try to send it",
     instruction: "Press Send (the blue arrow), or hit Enter.",
     target: "#send",
@@ -733,6 +815,7 @@ const TOUR = [
     learn: "Blocked. Likely privileged × an exposed consumer tool = Red. Consumer terms let the provider disclose data, so this is the Heppner pattern: putting counsel's advice into such a tool can waive privilege (WV-01).",
   },
   {
+    tip: "Open the reasoning",
     title: "See the reasoning",
     instruction: "Click the light (✕ Blocked) to open “Why this light”.",
     target: "#light",
@@ -741,6 +824,7 @@ const TOUR = [
     learn: "Read “How the light was decided”: scores → content level → destination tier → the matrix cell. “Same message, every destination” shows the same text would be Clear in a counsel-directed workspace.",
   },
   {
+    tip: "Pick “Counsel-directed workspace”",
     title: "Move it somewhere protected",
     instruction: "Change the destination (the dropdown next to the light) to “Counsel-directed workspace”. The red panel's “Move” button does the same.",
     target: ".dest-picker",
@@ -749,15 +833,17 @@ const TOUR = [
     learn: "Clear, without changing a word. A workspace with enterprise confidentiality terms and documented counsel direction is protected (KV-01; the Kovel theory, untested for AI).",
   },
   {
+    tip: "Send it",
     title: "Send it there",
     instruction: "Press Send.",
     target: "#send",
     check: () => (state.session?.messages.length || 0) >= 2,
     doIt: () => send(),
     learn: "Sent. Look at the badge at the top right: the chat is now tainted. Everything in it, including the AI's replies, is treated as likely privileged from here on (TT-01).",
-    after: () => highlight("#taint-badge"),
+    after: () => spotlight("#taint-badge", "Tainted", { soft: true }),
   },
   {
+    tip: "Pick “Enterprise AI, no counsel direction”",
     title: "Continue in a less protected tool",
     context: "We've typed a follow-up for you.",
     instruction: "Switch the destination to “Enterprise AI, no counsel direction”.",
@@ -768,6 +854,7 @@ const TOUR = [
     learn: "Review needed. The request looks harmless, but the whole conversation, including counsel's advice, goes to a tool without counsel direction (likely × partial = Yellow).",
   },
   {
+    tip: "Send, then attest",
     title: "Resolve the review",
     instruction: "Press Send. In the dialog, click “Attest and send” (Dana Ruiz is selected).",
     modalHint: "Guided tour: click “Attest and send”. Dana Ruiz and a matter are pre-selected. (“Send anyway” would also work, with a logged reason.)",
@@ -778,6 +865,7 @@ const TOUR = [
     learn: "Attesting records the attorney and matter in the privilege log and upgrades this chat to protected. It documents counsel direction; it is not a guarantee of protection.",
   },
   {
+    tip: "Send",
     title: "Ask for a summary",
     context: "We've typed it for you.",
     instruction: "Press Send to get a summary of the advice.",
@@ -788,14 +876,16 @@ const TOUR = [
     learn: "The summary has no names, labels or emails. But it was derived from privileged advice, so it carries the chat's taint.",
   },
   {
+    tip: "Export → Team shared space",
     title: "Share the summary widely",
     instruction: "Under the AI's summary, click Export and choose “Team shared space”.",
-    target: lastAssistantExport,
+    target: () => document.querySelector('.msg-actions .menu button[data-dest="team_shared_space"]') || lastAssistantExport(),
     check: () => state.lastOutcome?.kind === "export",
     doIt: () => doExport("team_shared_space"),
     learn: "Blocked by taint. Text that looks harmless can't leave a privileged chat for a space everyone can read (TT-01, WV-02). Content checks alone would have missed this.",
   },
   {
+    tip: "Open the log",
     title: "Review the privilege log",
     instruction: "Click “Privilege log” in the sidebar.",
     target: "#open-audit",
@@ -806,95 +896,227 @@ const TOUR = [
   },
 ];
 
+const TOUR_SUMMARY = [
+  "Counsel's advice in a consumer tool is blocked (Heppner).",
+  "The same text is clear where counsel directed the AI use.",
+  "Once privileged content enters a chat, everything derived from it is tainted.",
+  "Every decision is logged as a hash, never the text.",
+];
+
+function nextTourStep() {
+  const i = state.tour?.i ?? -1;
+  if (i < TOUR.length - 1) startTour(i + 1);
+  else renderTourFinish();
+}
+
+function tourPlan(i, done) {
+  const plan = el("div", { class: `plan${guide.planOpen ? "" : " closed"}` },
+    el("button", { class: "plan-head", on: { click: () => { guide.planOpen = !guide.planOpen; plan.classList.toggle("closed"); setTimeout(islandFit, 10); setTimeout(islandFit, 400); } } },
+      el("span", {}, "Tour plan"), el("span", { class: "cnt" }, `${i + (done ? 1 : 0)}/${TOUR.length}`, " ", svgIcon(ICON.down))),
+    el("ol", {}, TOUR.map((t, k) => el("li", { class: k < i || (k === i && done) ? "done" : k === i ? "current" : "" },
+      el("span", { class: "st" }), t.title))));
+  return plan;
+}
+
+function renderTourStep() {
+  const i = state.tour.i, done = state.tour.done, step = TOUR[i];
+  if (!guide.expanded) {
+    islandShow(islandPill((i + (done ? 1 : 0)) / TOUR.length, `Step ${i + 1} of ${TOUR.length}`, step.title));
+    return;
+  }
+  const card = el("div", { class: "isl-card" },
+    islandTop(`Guided tour · ${i + 1} of ${TOUR.length}`),
+    el("h4", {}, step.title),
+    step.context ? el("p", { class: "isl-context" }, step.context) : null,
+    el("div", { class: `isl-do${done ? " done" : ""}` }, el("span", { class: "mark" }, done ? "✓" : String(i + 1)), el("span", {}, step.instruction)),
+    done ? el("p", { class: "isl-learn" }, step.learn) : null,
+    done
+      ? islandButtons([...(i > 0 ? [{ label: "Restart", ghost: true, run: () => startTour(0) }] : []), "grow",
+          { label: i < TOUR.length - 1 ? "Next step" : "Finish", primary: true, kbd: "↵", run: nextTourStep }])
+      : waitingRow(() => step.doIt()),
+    tourPlan(i, done));
+  islandShow(card);
+}
+
+function renderTourFinish() {
+  stopSpotlight();
+  state.tour = { i: TOUR.length - 1, done: true, finished: true };
+  guide.expanded = true;
+  guide.render = renderTourFinish;
+  islandShow(el("div", { class: "isl-card" },
+    islandTop("Guided tour · complete"),
+    el("h4", {}, "You've seen the whole gate"),
+    el("div", { class: "isl-learn" }, el("b", {}, "What you saw"), el("ul", { style: "margin:6px 0 0;padding-left:18px" }, TOUR_SUMMARY.map((t) => el("li", {}, t)))),
+    islandButtons([{ label: "Restart", ghost: true, run: () => startTour(0) }, "grow",
+      { label: "Browse scenarios", primary: true, run: () => { stopGuide(); showScenarios(); } }])));
+}
+
 async function startTour(i = 0) {
   state.scenario = null;
-  state.tour = { i };
+  state.tour = { i, done: false };
+  guide.expanded = true;
+  guide.render = renderTourStep;
   const step = TOUR[i];
   showChat();
-  if (i === 0) { closeDrawer(); state.lastOutcome = null; }
+  if (i === 0) { closeDrawer(); state.lastOutcome = null; guide.planOpen = false; }
   if (step.setup) await step.setup();
-  const render = (done) => coachCard({
-    step: `Guided tour · step ${i + 1} of ${TOUR.length}`,
-    progress: (i + (done ? 1 : 0)) / TOUR.length,
-    title: step.title,
-    context: step.context,
-    instruction: step.instruction,
-    done,
-    learn: step.learn,
-    actions: done
-      ? [i < TOUR.length - 1
-          ? { label: "Next step →", primary: true, run: () => startTour(i + 1) }
-          : { label: "Finish tour", primary: true, run: () => { stopCoach(); showScenarios(); toast("Tour complete. Try any scenario next."); } },
-         ...(i > 0 ? [{ label: "Restart", ghost: true, run: () => startTour(0) }] : [])]
-      : [{ label: "Do it for me", run: () => step.doIt() }, { label: "Exit tour", ghost: true, run: stopCoach }],
-  });
-  render(false);
-  highlight(step.target);
+  renderTourStep();
+  // Let layout settle (menus, drawer) before placing the spotlight.
+  setTimeout(() => { if (state.tour?.i === i && !state.tour.done) spotlight(step.target, step.tip); }, 120);
   waitFor(step.check, () => {
-    clearTarget();
-    render(true);
+    if (state.tour?.i !== i) return;
+    state.tour.done = true;
+    stopSpotlight();
+    renderTourStep();
     if (step.after) step.after();
   });
 }
 
-// ---------- scenarios ----------
+// ---------- scenarios page ----------
 
 let scenarioCache = null;
 let scenarioFilter = "all";
+let scenarioQuery = "";
+const FILTERS = [["all", "All"], ["red", "Blocked"], ["yellow", "Review"], ["green", "Clear"], ["taint", "Session taint"]];
+
+function matchesFilter(s, f = scenarioFilter) {
+  if (f === "all") return true;
+  if (f === "taint") return s.history_turns > 0 || s.action === "export";
+  return s.expected_light === f;
+}
+
+function matchesQuery(s) {
+  if (!scenarioQuery) return true;
+  const hay = `${s.id} ${s.title} ${s.category_name} ${s.notes} ${destById(s.destination)?.label || ""}`.toLowerCase();
+  return scenarioQuery.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+}
 
 async function showScenarios() {
   scenarioCache = scenarioCache || await api("/api/scenarios");
+  showView("scenarios-view");
+  renderScenarioStats();
   renderScenarioFilters();
   renderScenarioGroups();
-  showView("scenarios-view");
+}
+
+/** beUI Number: count up quickly with ease-out. */
+function countUp(node, to) {
+  const start = performance.now(), dur = 700;
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / dur);
+    node.textContent = Math.round(to * (1 - Math.pow(1 - t, 3)));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function renderScenarioStats() {
+  const c = (f) => scenarioCache.filter((s) => matchesFilter(s, f)).length;
+  const stats = [["Scenarios", scenarioCache.length], ["Blocked", c("red")], ["Review needed", c("yellow")], ["Clear", c("green")]];
+  $("#sc-stats").replaceChildren(...stats.map(([label, n], k) => {
+    const b = el("b", {}, "0");
+    countUp(b, n);
+    return el("div", { class: "stat", style: `animation-delay:${k * 50}ms` }, b, el("span", {}, label));
+  }));
+}
+
+function moveSegIndicator() {
+  const seg = $("#scenario-filters");
+  const on = seg.querySelector('button[aria-selected="true"]');
+  const ind = seg.querySelector(".seg-indicator");
+  if (!on) return;
+  ind.style.width = `${on.offsetWidth}px`;
+  ind.style.transform = `translateX(${on.offsetLeft}px)`;
 }
 
 function renderScenarioFilters() {
-  const row = $("#scenario-filters");
-  row.replaceChildren();
-  const opts = [["all", "All"], ["red", "✕ Blocked"], ["yellow", "! Review needed"], ["green", "✓ Clear"], ["taint", "Session taint"]];
-  for (const [key, label] of opts) {
-    row.append(el("button", { class: scenarioFilter === key ? "on" : "", "aria-pressed": String(scenarioFilter === key), on: { click: () => { scenarioFilter = key; renderScenarioFilters(); renderScenarioGroups(); } } }, label));
+  const seg = $("#scenario-filters");
+  seg.querySelectorAll("button").forEach((b) => b.remove());
+  for (const [key, label] of FILTERS) {
+    const n = scenarioCache.filter((s) => matchesFilter(s, key)).length;
+    seg.append(el("button", { role: "tab", "aria-selected": String(scenarioFilter === key),
+      on: { click: () => { scenarioFilter = key; seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b === seg.querySelector(`[data-k="${key}"]`)))); moveSegIndicator(); renderScenarioGroups(); } },
+      "data-k": key }, label, el("span", { class: "n" }, n)));
   }
+  requestAnimationFrame(moveSegIndicator);
 }
 
 function renderScenarioGroups() {
   const wrap = $("#scenario-groups");
   wrap.replaceChildren();
-  const list = scenarioCache.filter((s) =>
-    scenarioFilter === "all" ? true
-      : scenarioFilter === "taint" ? s.history_turns > 0 || s.action === "export"
-      : s.expected_light === scenarioFilter);
+  const list = scenarioCache.filter((s) => matchesFilter(s) && matchesQuery(s));
+  $("#sc-count").textContent = `${list.length} of ${scenarioCache.length}`;
+  if (!list.length) { wrap.append(el("p", { class: "sc-empty" }, "No scenarios match. Try another word or filter.")); return; }
   const groups = new Map();
   for (const s of list) {
-    const key = `${s.category}. ${s.category_name}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(s);
+    if (!groups.has(s.category)) groups.set(s.category, []);
+    groups.get(s.category).push(s);
   }
-  for (const [name, items] of [...groups.entries()].sort((a, b) => parseInt(a[0]) - parseInt(b[0]))) {
+  let i = 0;
+  for (const cat of [...groups.keys()].sort((a, b) => a - b)) {
+    const items = groups.get(cat);
+    const tally = { red: 0, yellow: 0, green: 0 };
+    items.forEach((s) => tally[s.expected_light]++);
+    const dist = el("span", { class: "dist", title: `${tally.red} blocked · ${tally.yellow} review · ${tally.green} clear` },
+      ["red", "yellow", "green"].map((k) => el("i", { class: k, style: `width:${(tally[k] / items.length) * 100}%` })));
     const cards = el("div", { class: "cards" });
     for (const s of items) {
       const dest = destById(s.destination);
       const where = s.action === "export"
-        ? `Export from ${dest.label} → ${destById(s.export_target).label}`
-        : `${dest.label}${s.history_turns ? ` · ${s.history_turns} prior turns` : ""}`;
-      cards.append(el("button", { class: "card", title: s.notes, on: { click: () => runScenario(s.id) } },
+        ? `${dest.label} → ${destById(s.export_target).label}`
+        : `${dest.label}${s.history_turns ? ` · ${s.history_turns} earlier turns` : ""}`;
+      const tier = s.action === "export" ? destById(s.export_target).tier : dest.tier;
+      cards.append(el("button", { class: "card", style: `--i:${Math.min(i++, 24)}`, on: { click: () => openScenarioPreview(s) } },
         el("div", { class: "card-top" }, el("span", { class: "sid" }, s.id),
-          el("span", {}, pill(s.expected_light), s.expected_light_after ? el("span", { class: "muted small" }, " → ", pill(s.expected_light_after)) : null)),
+          el("span", {}, pill(s.expected_light), s.expected_light_after ? [" ", el("span", { class: "muted small" }, "→ "), pill(s.expected_light_after)] : null)),
         el("div", { class: "ct" }, s.title),
-        el("div", { class: "cd" }, where)));
+        el("div", { class: "cd" }, el("span", { class: "dd", "data-tier": tier }), where),
+        el("span", { class: "go" }, svgIcon(ICON.arrow))));
     }
-    wrap.append(el("div", { class: "group" }, el("h3", {}, name), cards));
+    wrap.append(el("section", { class: "group" },
+      el("div", { class: "group-head" }, el("span", { class: "gn" }, String(cat).padStart(2, "0")), el("h3", {}, items[0].category_name),
+        el("span", { class: "muted small" }, `${items.length}`), dist),
+      cards));
   }
 }
 
+function openScenarioPreview(s) {
+  const dest = destById(s.destination);
+  const body = $("#sc-preview-body");
+  const flow = el("div", { class: "sc-flow" }, "Expected", pill(s.expected_light),
+    s.expected_light_after ? ["then, after attesting,", pill(s.expected_light_after)] : null);
+  body.replaceChildren(
+    el("div", { class: "modal-head" },
+      el("div", {}, el("span", { class: "eyebrow" }, `${s.id} · ${s.category_name}`), el("h2", { id: "sc-preview-title" }, s.title)),
+      el("button", { class: "icon-btn", "aria-label": "Close", on: { click: () => $("#sc-preview").close() } }, svgIcon(ICON.close))),
+    el("div", { class: "sc-meta" },
+      el("span", {}, s.action === "export" ? `Export: ${dest.label} → ${destById(s.export_target).label}` : dest.label),
+      el("span", {}, `${(s.action === "export" ? destById(s.export_target) : dest).tier} destination`),
+      s.history_turns ? el("span", {}, `${s.history_turns} earlier turns`) : null,
+      s.expected_rules.length ? el("span", {}, s.expected_rules.join(" · ")) : null),
+    el("p", { class: "sc-label" }, "What it tests"),
+    el("p", { style: "margin:0;line-height:1.55" }, s.notes || "—"),
+    el("p", { class: "sc-label" }, "The message"),
+    el("div", { class: "sc-input" }, s.input || ""),
+    flow,
+    el("div", { class: "modal-foot" },
+      el("button", { class: "btn ghost", on: { click: () => $("#sc-preview").close() } }, "Close"),
+      el("button", { class: "btn primary", on: { click: () => { $("#sc-preview").close(); runScenario(s.id); } } }, "Run it live", svgIcon(ICON.arrow))));
+  $("#sc-preview").showModal();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !$("#scenarios-view").hidden && !e.target.closest?.("input, textarea")) { e.preventDefault(); $("#scenario-search").focus(); }
+});
+
 function nextScenario(id) {
-  const i = scenarioCache.findIndex((s) => s.id === id);
-  return i >= 0 && i < scenarioCache.length - 1 ? scenarioCache[i + 1] : null;
+  const visible = scenarioCache.filter((s) => matchesFilter(s) && matchesQuery(s));
+  const i = visible.findIndex((s) => s.id === id);
+  return i >= 0 && i < visible.length - 1 ? visible[i + 1] : null;
 }
 
 async function runScenario(id) {
-  stopCoach();
+  stopGuide();
   scenarioCache = scenarioCache || await api("/api/scenarios");
   const data = await api(`/api/scenarios/${id}/load`, { method: "POST" });
   const meta = scenarioCache.find((s) => s.id === id) || {};
@@ -908,6 +1130,7 @@ async function runScenario(id) {
   renderTaint();
   refreshSessions();
   $("#destination").value = data.destination;
+  updateModelLabel();
   setInput(data.action === "export" ? "" : data.input);
   if (data.action !== "export") liveEvaluate();
   if (data.attestation) {
@@ -919,64 +1142,71 @@ async function runScenario(id) {
   const instruction = data.action === "export"
     ? `Under the AI's last reply, click Export and choose “${exportTarget.label}”.`
     : data.attestation
-      ? `Press Send. In the dialog, attest as ${data.attestation.attorney} (pre-selected).`
-      : "Look at the light, then press Send to see what the gate does.";
-  const context = [
-    meta.history_turns ? `${meta.history_turns} earlier turns of this chat are loaded above.` : null,
-    `Destination: ${destById(data.destination).label}.`,
-  ].filter(Boolean).join(" ");
-  const steps = { step: `Scenario ${id} · ${meta.category_name || ""}`, title: meta.title || id, context, instruction };
-  const doIt = () => data.action === "export"
-    ? doExport(data.export_target, data.input)
-    : send(data.attestation ? { attestation: data.attestation } : {});
+      ? `Press Send, then attest as ${data.attestation.attorney} in the dialog (pre-selected).`
+      : "Watch the light, then press Send to see what the gate does.";
+  const context = [meta.history_turns ? `${meta.history_turns} earlier turns are loaded above.` : null, `Destination: ${destById(data.destination).label}.`].filter(Boolean).join(" ");
+  const doIt = () => data.action === "export" ? doExport(data.export_target, data.input) : send(data.attestation ? { attestation: data.attestation } : {});
   const next = nextScenario(id);
   const nav = [
-    ...(next ? [{ label: `Next: ${next.id} →`, primary: true, run: () => runScenario(next.id) }] : []),
-    { label: "All scenarios", ghost: true, run: () => { stopCoach(); showScenarios(); } },
+    { label: "All scenarios", ghost: true, run: () => { stopGuide(); showScenarios(); } }, "grow",
+    ...(next ? [{ label: `Next: ${next.id}`, primary: true, run: () => runScenario(next.id) }] : []),
   ];
+  const eyebrow = `Scenario ${id} · ${meta.category_name || ""}`;
+  let phase = { done: false, instruction, outcome: null, compare: null };
 
-  coachCard({ ...steps, done: false, actions: [{ label: "Do it for me", run: doIt }, ...nav.slice(-1)] });
-  if (data.action === "export") {
-    highlight(lastAssistantExport);
-  } else {
-    highlight("#send");
-  }
-
-  const startEvents = state.events;
-  waitFor(() => state.events > startEvents && state.scenario?.id === id, async () => {
-    clearTarget();
-    const o = state.lastOutcome;
-    const v = o.res.verdict;
-    // For attestation scenarios, the first outcome is the Yellow hold; wait for the attested send.
-    if (data.attestation && o.kind === "send" && !o.res.sent) {
-      coachCard({ ...steps, instruction: `Now click “Attest and send” in the dialog (${data.attestation.attorney}).`, done: false,
-        result: el("div", { class: "result" }, "So far: ", pill(v.light), " as expected"), actions: nav });
-      const s2 = state.events;
-      waitFor(() => state.events > s2, () => finishScenario(data, steps, nav, state.lastOutcome));
+  const render = () => {
+    if (!guide.expanded) {
+      islandShow(islandPill(phase.done ? 1 : 0.35, `Scenario ${id}`, meta.title));
       return;
     }
-    finishScenario(data, steps, nav, o);
-  });
-}
+    const v = phase.outcome?.res.verdict;
+    const expected = data.attestation ? data.expected_light_after : data.expected_light;
+    islandShow(el("div", { class: "isl-card" },
+      islandTop(eyebrow),
+      el("h4", {}, meta.title || id),
+      el("p", { class: "isl-context" }, context),
+      el("div", { class: `isl-do${phase.done ? " done" : ""}` }, el("span", { class: "mark" }, phase.done ? "✓" : "→"), el("span", {}, phase.instruction)),
+      phase.done && v ? el("div", { class: "isl-result" }, "Expected", pill(expected), "· Got", pill(v.light), v.light === expected ? "✓ matches" : "✕ differs") : null,
+      phase.done ? el("p", { class: "isl-learn" }, data.notes || v?.explanation || "") : null,
+      phase.compare,
+      phase.done
+        ? islandButtons([{ label: "Why this light", ghost: true, run: openDrawer }, ...nav])
+        : waitingRow(doIt)));
+  };
+  guide.expanded = true;
+  guide.render = render;
+  render();
+  setTimeout(() => {
+    if (state.scenario?.id !== id) return;
+    data.action === "export" ? spotlight(lastAssistantExport, `Export → ${exportTarget.label}`) : spotlight("#send", data.attestation ? "Send, then attest" : "Send it");
+  }, 150);
 
-async function finishScenario(data, steps, nav, outcome) {
-  const v = outcome.res.verdict;
-  const expected = data.attestation ? data.expected_light_after : data.expected_light;
-  const ok = v.light === expected;
-  const result = el("div", { class: "result" },
-    "Expected ", pill(expected), " · Got ", pill(v.light), ok ? " ✓ matches" : " ✕ differs");
-  const extra = el("div", {});
-  if (data.action !== "export") {
-    extra.append(el("p", { class: "context", style: "margin-top:10px" }, "Same message, every destination (click to switch and try):"));
-    extra.append(await compareWidget(data.input, (id) => setDestination(id)));
-  }
-  coachCard({
-    ...steps,
-    done: true,
-    result,
-    learn: data.notes || v.explanation,
-    extra,
-    actions: [{ label: "Open the reasoning", run: openDrawer }, ...nav],
+  const finish = async (o) => {
+    phase = { ...phase, done: true, outcome: o };
+    stopSpotlight();
+    render();
+    if (data.action !== "export") {
+      const box = el("div", { class: "plan closed" },
+        el("button", { class: "plan-head", on: { click: () => { box.classList.toggle("closed"); setTimeout(islandFit, 10); setTimeout(islandFit, 400); } } },
+          el("span", {}, "Same message, every destination"), el("span", { class: "cnt" }, svgIcon(ICON.down))));
+      const list = await compareWidget(data.input, (d) => setDestination(d));
+      box.append(el("ol", {}, el("li", { style: "display:block;padding:0" }, list)));
+      phase.compare = box;
+      if (state.scenario?.id === id) render();
+    }
+  };
+  const start = state.events;
+  waitFor(() => state.events > start && state.scenario?.id === id, () => {
+    const o = state.lastOutcome;
+    // For attestation scenarios, the first outcome is the Yellow hold: wait for the attested send.
+    if (data.attestation && o.kind === "send" && !o.res.sent) {
+      phase.instruction = `Now click “Attest and send” in the dialog (${data.attestation.attorney}).`;
+      render();
+      const s2 = state.events;
+      waitFor(() => state.events > s2, () => finish(state.lastOutcome));
+      return;
+    }
+    finish(o);
   });
 }
 

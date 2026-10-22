@@ -132,28 +132,41 @@
     </section>
 
     <!-- Scenarios view -->
-    <section class="page-view" id="scenarios-view" hidden>
-      <div class="audit-head">
+    <section class="page-view scenarios" id="scenarios-view" hidden>
+      <div class="sc-head">
         <div>
-          <h2>Scenarios &amp; guided tour</h2>
-          <p class="page-sub">Replay any scenario in one click. The gate loads the earlier conversation, evaluates the message, and walks through its reasoning.</p>
+          <h2>Scenarios</h2>
+          <p class="page-sub">See how the gate reasons. Take the tour, or open any scenario to preview it and run it live.</p>
         </div>
-        <div class="audit-actions"><button class="btn ghost" id="close-scenarios">Back to chat</button></div>
+        <label class="sc-search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="scenario-search" type="search" placeholder="Search scenarios" aria-label="Search scenarios" autocomplete="off">
+          <kbd>/</kbd>
+        </label>
       </div>
-      <div class="tour-card">
-        <div>
-          <h3>Guided tour · 5 steps</h3>
-          <ol>
-            <li>Counsel's advice pasted into a consumer chatbot → <b class="t-red">Blocked</b></li>
-            <li>The same text in a counsel-directed workspace → <b class="t-green">Clear</b>, and the chat becomes tainted</li>
-            <li>Enterprise AI without counsel direction → <b class="t-yellow">Review needed</b> → attest an attorney</li>
-            <li>An AI summary exported to a shared space → <b class="t-red">Blocked</b> by taint</li>
-            <li>The privilege log and CSV export</li>
-          </ol>
+
+      <div class="tour-hero" id="tour-hero">
+        <div class="tour-hero-text">
+          <span class="eyebrow">Guided tour · about 2 minutes</span>
+          <h3>Learn the gate in ten steps</h3>
+          <p>Click along as it highlights each control, or let it do each step for you. You'll see a message blocked, cleared, reviewed, and caught by taint.</p>
+          <button class="cta" id="start-tour"><span>Start the tour</span><span class="cta-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
         </div>
-        <button class="btn primary" id="start-tour">▶ Start tour</button>
+        <ol class="journey" aria-label="What the tour shows">
+          <li><span class="pill red">✕ Blocked</span><span>Counsel's advice → consumer chatbot</span></li>
+          <li><span class="pill green">✓ Clear</span><span>Same text → counsel workspace</span></li>
+          <li><span class="pill yellow">! Review</span><span>Enterprise AI → attest an attorney</span></li>
+          <li><span class="pill red">✕ Blocked</span><span>AI summary → shared space, by taint</span></li>
+          <li><span class="pill neutral">≡ Log</span><span>Every decision, hashed</span></li>
+        </ol>
       </div>
-      <div class="filter-row" id="scenario-filters"></div>
+
+      <div class="sc-stats" id="sc-stats"></div>
+
+      <div class="sc-toolbar">
+        <div class="seg" id="scenario-filters" role="tablist" aria-label="Filter scenarios"><span class="seg-indicator" aria-hidden="true"></span></div>
+        <span class="sc-count" id="sc-count"></span>
+      </div>
       <div id="scenario-groups"></div>
     </section>
 
@@ -268,8 +281,18 @@
   </div>
 </dialog>
 
-<!-- Tour / scenario coach -->
-<aside class="coach" id="coach" hidden aria-live="polite"></aside>
+<!-- Tour / scenario guide: a Dynamic Island that morphs between a pill and a step card -->
+<div class="spotlight" id="spotlight" hidden aria-hidden="true"><span class="spot-tip" id="spot-tip"></span></div>
+<div class="island-wrap" id="island-wrap" hidden>
+  <div class="island" id="island" role="dialog" aria-live="polite" aria-label="Guide">
+    <div class="island-inner" id="island-inner"></div>
+  </div>
+</div>
+
+<!-- Scenario preview -->
+<dialog class="modal sc-preview" id="sc-preview" aria-labelledby="sc-preview-title">
+  <div class="modal-inner" id="sc-preview-body"></div>
+</dialog>
 
 
 <script src="/static/app.js"></script>

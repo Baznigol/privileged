@@ -296,6 +296,7 @@ def scenarios() -> list[dict]:
             "export_target": s.get("export_target"),
             "history_turns": len(s.get("session_history") or []),
             "notes": s.get("notes", ""),
+            "input": s["input"],
         }
         for s in load_scenarios()
     ]
