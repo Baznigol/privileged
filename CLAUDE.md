@@ -288,7 +288,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 ## UI spec (chat test bench)
 
 - **Look and feel: modern AI-chat style (ChatGPT-like), with our own branding.** Users should feel at home in it instantly:
-  - Light, Harvey-inspired theme (D-032): warm ivory canvas, ink-black sidebar, warm grey scale with semantic tokens, ink as the only accent, serif page titles (Source Serif 4) over Inter. Our own name, mark and fonts; never Harvey's.
+  - Light, Harvey-inspired theme (D-032): warm ivory canvas, ink-black sidebar, warm grey scale with semantic tokens, ink as the only accent, serif page titles (Source Serif 4) over Inter. Our own name, mark and fonts; never Harvey's. A light/dark toggle sits at the top right (D-033); dark mode uses the same tokens with Harvey's dark mapping.
   - Empty state: a centered greeting ("How can I help, Richard?") with the composer below it; after the first message, the thread fills the page and the composer docks to the bottom.
   - Composer: a wide, fully rounded pill. `+` attach button on the left, placeholder text, then a destination dropdown (in place of a model picker), a mic icon (visual only in v1), and a round accent-colored send button on the right.
   - Collapsible left sidebar with the session list; minimal top bar.
@@ -297,7 +297,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 - **Header:** chat title and a session taint badge (shown only once the chat is tainted).
 - **Composer (beUI Prompt Input pattern, D-021):** text on top; actions row with a `+` menu (upload a file / add text as context / instructions), the destination-and-model chip (simulated profiles plus detected local Ollama models), the light, and Send. A quiet line under it names the answering model.
 - **Instructions and Context (D-020):** set before or during a chat. Each item is gated like a message (it reaches the model on every turn), taints the session at its level, and shows as a chip; removing it does not clear taint.
-- **Composer:** a compact three-lamp traffic light inside the pill, updating live. Never rely on color alone; always show a text label ("Clear", "Review needed", "Blocked") and an icon.
+- **Composer:** a compact three-lamp traffic light inside the pill, updating live. Never rely on color alone; always show a text label ("Clear", "Review needed", "Blocked"). No ✓/!/✕ glyphs (Richard's call, 2026-10-22): the words carry the meaning.
 - **"Why this light" drawer:** element scores, highlighted evidence spans, rule IDs with one-line descriptions, destination profile.
 - **Yellow modal:** attest counsel direction (attorney name + matter ID), apply redaction, or cancel.
 - **Red state:** blocked message, redaction preview with diff, re-check button.

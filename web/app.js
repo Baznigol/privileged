@@ -3,7 +3,6 @@
 
 const $ = (sel) => document.querySelector(sel);
 const LABELS = { green: "Clear", yellow: "Review needed", red: "Blocked", idle: "Waiting", checking: "Checking…" };
-const ICONS = { green: "✓", yellow: "!", red: "✕" };
 const LEVEL_TEXT = { none: "Session clean", possible: "Session tainted: possibly privileged", likely: "Session tainted: likely privileged" };
 const PROTECTED_DEST = "counsel_workspace";
 // Button → popover pairs, opened and closed together by wireMenus().
@@ -74,8 +73,7 @@ function toast(msg, kind = "info") {
     stack = el("div", { class: "toast-stack", id: "toast-stack", role: "status", "aria-live": "polite" });
     document.body.append(stack);
   }
-  const icon = { info: "i", ok: "✓", warn: "!", bad: "✕" }[kind] || "i";
-  const node = el("div", { class: `toast ${kind}` }, el("span", { class: "ti", "aria-hidden": "true" }, icon), el("span", { class: "tt" }, msg));
+  const node = el("div", { class: `toast ${kind}` }, el("span", { class: "ti", "aria-hidden": "true" }), el("span", { class: "tt" }, msg));
   stack.append(node);
   while (stack.children.length > 3) stack.firstChild.remove();
   setTimeout(() => { node.classList.add("leaving"); setTimeout(() => node.remove(), 200); }, 3600);
@@ -105,7 +103,7 @@ function highlighted(text, spans, markTag = "mark") {
 }
 
 function pill(light) {
-  return el("span", { class: `pill ${light}` }, `${LABELS[light]} ${ICONS[light]}`);
+  return el("span", { class: `pill ${light}` }, LABELS[light]);
 }
 
 function setInput(text) {
@@ -118,7 +116,7 @@ function setInput(text) {
 function setLight(stateName) {
   const light = $("#light");
   light.dataset.state = stateName;
-  $("#light-label").textContent = stateName in ICONS ? `${LABELS[stateName]} ${ICONS[stateName]}` : stateName === "checking" ? LABELS.checking : "";
+  $("#light-label").textContent = ["green", "yellow", "red", "checking"].includes(stateName) ? LABELS[stateName] : "";
   light.setAttribute("aria-label", `Privilege light: ${LABELS[stateName]}. Open details.`);
 }
 
@@ -139,7 +137,7 @@ function matrixWidget(level, tier) {
       tiers.map((t, i) => {
         const light = m[lv][i];
         const hit = lv === level && t === tier;
-        return el("td", { class: `${light}${hit ? " hit" : ""}`, title: `${lv} × ${t} → ${LABELS[light]}` }, hit ? `${LABELS[light]} ${ICONS[light]}` : ICONS[light]);
+        return el("td", { class: `${light}${hit ? " hit" : ""}`, title: `${lv} × ${t} → ${LABELS[light]}` }, LABELS[light]);
       }))));
 }
 
@@ -312,7 +310,7 @@ async function liveEvaluate(force = false) {
     if (e.name === "AbortError") return;
     // Fail-safe in the UI too: never show Green if the check itself failed.
     setLight("yellow");
-    $("#light-label").textContent = "Could not verify !";
+    $("#light-label").textContent = "Could not verify";
   }
 }
 
@@ -719,7 +717,7 @@ async function showAudit() {
   if (!rows.length) tbody.append(el("tr", {}, el("td", { colspan: cols.length, class: "muted" }, "No decisions logged yet.")));
   for (const r of rows) {
     tbody.append(el("tr", {}, cols.map((c) => {
-      if (c === "light" && ICONS[r.light]) return el("td", {}, pill(r.light));
+      if (c === "light" && LABELS[r.light] && r.light !== "idle") return el("td", {}, pill(r.light));
       if (c === "content_sha256") return el("td", { class: "hash", title: r[c] }, r[c].slice(0, 12) + "…");
       if (c === "session_id") return el("td", { class: "mono" }, r[c]);
       if (c === "destination_id") return el("td", {}, destById(r[c])?.label || r[c]);
@@ -776,6 +774,14 @@ function wire() {
   $("#light").addEventListener("click", () => (drawerIsOpen() ? closeDrawer() : openDrawer()));
   $("#taint-badge").addEventListener("click", openDrawer);
   $("#close-drawer").addEventListener("click", closeDrawer);
+  $("#theme-toggle").addEventListener("click", toggleTheme);
+  labelThemeToggle();
+  // Follow the system setting until the user picks one.
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (_) { /* private window */ }
+    if (!saved) { document.documentElement.dataset.theme = ev.matches ? "dark" : "light"; labelThemeToggle(); }
+  });
   $("#toggle-panel").addEventListener("click", () => { if (drawerIsOpen()) closeDrawer(); else { renderDrawer(); openDrawer(); } });
   $("#new-chat").addEventListener("click", newSession);
   $("#open-audit").addEventListener("click", showAudit);
@@ -1027,6 +1033,51 @@ async function showReviews() {
   showView("reviews-view");
 }
 
+// ---------- light and dark mode ----------
+
+const THEME_KEY = "privileged.theme";
+
+/** A short tap where the device supports it: vibration (Android), or a native switch (iOS Safari). */
+function haptic() {
+  try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) { /* not allowed here */ }
+  const sw = $("#haptic-switch");
+  if (sw) sw.parentElement.click();
+}
+
+function labelThemeToggle() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  const btn = $("#theme-toggle");
+  btn.setAttribute("aria-label", `Switch to ${next} mode`);
+  btn.title = `Switch to ${next} mode`;
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem(THEME_KEY, theme); } catch (_) { /* private window */ }
+  labelThemeToggle();
+}
+
+/** Switch themes: a circle grows from the button where supported, otherwise a quick colour fade. */
+function toggleTheme(e) {
+  haptic();
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || reduce) {
+    document.documentElement.classList.add("theme-fade");
+    applyTheme(next);
+    setTimeout(() => document.documentElement.classList.remove("theme-fade"), 260);
+    return;
+  }
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(() => applyTheme(next)).ready.then(() => {
+    document.documentElement.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+      { duration: 480, easing: "cubic-bezier(0.32, 0.72, 0, 1)", pseudoElement: "::view-transition-new(root)" });
+  });
+}
+
 // ---------- AI models: Claude, ChatGPT, Ollama ----------
 
 const PROVIDERS = [
@@ -1200,7 +1251,7 @@ const TOUR_STEPS = [
       const v = await tourEvaluate(EXAMPLES[0].text, "consumer_sim");
       const q = (rule) => [...new Set(v.evidence_spans.filter((sp) => sp.rule_id === rule).map((sp) => sp.text.trim()))].slice(0, 3);
       const row = (yes, question, answer, quotes) => el("li", { class: yes ? "yes" : "" },
-        el("span", { class: "chk" }, yes ? "✓" : "–"),
+        el("span", { class: "chk", "aria-hidden": "true" }),
         el("div", {}, el("b", {}, question), el("span", {}, answer, quotes && quotes.length ? [": ", quotes.map((x, i) => [i ? ", " : "", el("q", {}, x)])] : null)));
       return el("div", { class: "demo-stack" },
         el("ul", { class: "checklist" },
