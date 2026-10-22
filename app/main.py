@@ -121,6 +121,16 @@ def get_session(session_id: str) -> Session:
     return _session_or_404(session_id)
 
 
+@app.delete("/api/sessions/{session_id}")
+def delete_session(session_id: str) -> dict:
+    """Delete a chat. Its privilege-log entries stay: the log is the record, and holds no text."""
+    session = _session_or_404(session_id)
+    audit.log(session_id=session.id, destination_id="-", verdict=None, action_taken="chat_deleted",
+              text=f"deleted:{session.id}", light=session.taint.value)
+    taint.delete_session(session.id)
+    return {"deleted": session.id}
+
+
 @app.post("/api/evaluate")
 def evaluate(req: EvaluateRequest) -> Verdict:
     session = _session_or_404(req.session_id)

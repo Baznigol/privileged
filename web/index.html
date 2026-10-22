@@ -289,6 +289,18 @@
   </div>
 </div>
 
+<!-- Confirm (used for deleting a chat) -->
+<dialog class="modal confirm" id="confirm-modal" aria-labelledby="confirm-title">
+  <div class="modal-inner">
+    <h2 id="confirm-title"></h2>
+    <p class="modal-expl" id="confirm-body"></p>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" id="confirm-cancel">Cancel</button>
+      <button type="button" class="btn danger" id="confirm-ok">Delete</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Scenario preview -->
 <dialog class="modal sc-preview" id="sc-preview" aria-labelledby="sc-preview-title">
   <div class="modal-inner" id="sc-preview-body"></div>

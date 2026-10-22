@@ -584,3 +584,17 @@ body.guide-on .chat-view.is-empty { padding-bottom: 2vh; }
 /* Menus opened during the guide sit above the dimming layer; the tooltip steps aside. */
 body.guide-on .menu { z-index: 65; }
 body:has(.menu:not([hidden])) .spot-tip { display: none; }
+
+/* Chat rows with a delete control (shown on hover or keyboard focus) */
+.session-row { position: relative; display: flex; align-items: center; border-radius: 10px; }
+.session-row .session-item { flex: 1; min-width: 0; padding-right: 34px; }
+.session-del { position: absolute; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--faint);
+  display: grid; place-items: center; opacity: 0; transition: opacity var(--t-press) var(--ease-out), background-color var(--t-press) var(--ease-out), color var(--t-press) var(--ease-out); }
+.session-del svg { width: 15px; height: 15px; }
+.session-row:hover .session-del, .session-row:focus-within .session-del, .session-row.active .session-del { opacity: 1; }
+.session-del:hover { background: var(--red-bg); color: var(--red); }
+.btn.danger { background: var(--red); border-color: transparent; color: #fff; }
+.btn.danger:hover { background: #f05252; }
+.modal.confirm { width: min(420px, calc(100vw - 32px)); }
+.modal.confirm h2 { margin: 2px 0 0; font-size: 21px; }
+@media (hover: none) { .session-del { opacity: 1; } }

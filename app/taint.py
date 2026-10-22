@@ -114,6 +114,14 @@ def set_counsel_direction(session_id: str, attorney: str, matter_id: str) -> Non
     )
 
 
+def delete_session(session_id: str) -> None:
+    """Remove a chat's messages, context and session row. The privilege log is kept (hashes only)."""
+    db = _db()
+    db.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
+    db.execute("DELETE FROM context_items WHERE session_id = ?", (session_id,))
+    db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+
+
 def release_taint(session_id: str) -> None:
     """Counsel release (caller must log it)."""
     _db().execute("UPDATE sessions SET taint = 'none' WHERE id = ?", (session_id,))

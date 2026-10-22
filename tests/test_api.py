@@ -208,3 +208,19 @@ def test_context_item_shows_its_own_level_not_the_chat_taint():
     levels = {c["kind"]: c["level"] for c in res["session"]["context"]}
     assert levels == {"context": "likely", "instructions": "none"}
     assert res["session"]["taint"] == "likely"
+
+
+def test_delete_chat_removes_it_but_keeps_the_privilege_log():
+    sid = _session()
+    _chat(sid, "counsel_workspace", ADVICE)
+    client.post(f"/api/sessions/{sid}/context", json={"title": "Note", "text": "Lunch at noon.", "destination_id": "counsel_workspace"})
+    before = [r for r in client.get("/api/audit").json() if r["session_id"] == sid]
+    assert client.delete(f"/api/sessions/{sid}").json() == {"deleted": sid}
+    assert client.get(f"/api/sessions/{sid}").status_code == 404
+    assert sid not in [s["id"] for s in client.get("/api/sessions").json()]
+    after = [r for r in client.get("/api/audit").json() if r["session_id"] == sid]
+    assert len(after) == len(before) + 1 and after[0]["action_taken"] == "chat_deleted"
+
+
+def test_delete_unknown_chat_is_404():
+    assert client.delete("/api/sessions/nope").status_code == 404

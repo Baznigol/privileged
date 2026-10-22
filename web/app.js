@@ -275,11 +275,15 @@ async function refreshSessions() {
   // Empty chats are hidden, except the one you're in.
   const shown = state.sessions.filter((s) => s.messages.length || (state.session && s.id === state.session.id));
   for (const s of shown) {
-    list.append(el("button", {
-      class: `session-item${state.session && s.id === state.session.id ? " active" : ""}`,
-      title: s.taint === "none" ? s.title : `${s.title} · tainted: ${s.taint}`,
-      on: { click: () => loadSession(s.id) },
-    }, el("span", { class: "dot", "data-level": s.taint }), el("span", { class: "t" }, s.title)));
+    const active = state.session && s.id === state.session.id;
+    list.append(el("div", { class: `session-row${active ? " active" : ""}` },
+      el("button", {
+        class: `session-item${active ? " active" : ""}`,
+        title: s.taint === "none" ? s.title : `${s.title} · tainted: ${s.taint}`,
+        on: { click: () => loadSession(s.id) },
+      }, el("span", { class: "dot", "data-level": s.taint }), el("span", { class: "t" }, s.title)),
+      el("button", { class: "session-del", title: "Delete chat", "aria-label": `Delete chat: ${s.title}`, on: { click: (e) => { e.stopPropagation(); deleteChat(s); } } },
+        svgIcon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'))));
   }
 }
 
@@ -365,6 +369,42 @@ async function loadSession(id) {
   refreshSessions();
   liveEvaluate();
   showChat();
+}
+
+/** A small confirm dialog. Resolves true if the user confirms. */
+function confirmDialog({ title, body, ok = "Delete" }) {
+  return new Promise((resolve) => {
+    const modal = $("#confirm-modal");
+    $("#confirm-title").textContent = title;
+    $("#confirm-body").textContent = body;
+    $("#confirm-ok").textContent = ok;
+    const done = (v) => { modal.close(); cleanup(); resolve(v); };
+    const onOk = () => done(true), onCancel = () => done(false), onEsc = (e) => { e.preventDefault(); done(false); };
+    const cleanup = () => { $("#confirm-ok").removeEventListener("click", onOk); $("#confirm-cancel").removeEventListener("click", onCancel); modal.removeEventListener("cancel", onEsc); };
+    $("#confirm-ok").addEventListener("click", onOk);
+    $("#confirm-cancel").addEventListener("click", onCancel);
+    modal.addEventListener("cancel", onEsc);
+    modal.showModal();
+    $("#confirm-cancel").focus();
+  });
+}
+
+async function deleteChat(s) {
+  const ok = await confirmDialog({
+    title: "Delete this chat?",
+    body: `“${s.title}” and its messages and context will be removed. The privilege log keeps its entries (hashes only, never the text).`,
+  });
+  if (!ok) return;
+  try {
+    await api(`/api/sessions/${s.id}`, { method: "DELETE" });
+  } catch (e) { toast(e.message, "bad"); return; }
+  if (state.session?.id === s.id) {
+    state.session = null;
+    await newSession();
+  } else {
+    await refreshSessions();
+  }
+  toast("Chat deleted.", "ok");
 }
 
 async function newSession() {
