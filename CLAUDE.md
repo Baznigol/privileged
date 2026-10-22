@@ -302,6 +302,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 - **Yellow modal:** attest counsel direction (attorney name + matter ID), apply redaction, or cancel.
 - **Red state:** blocked message, redaction preview with diff, re-check button.
 - **Audit tab:** privilege log table and CSV export.
+- **Guided tour and Example cases** are separate pages (D-025): the tour is six one-idea steps with live examples; cases are a searchable list, and trying one opens a normal chat with a banner stating the expected outcome. Nothing is overlaid on the chat.
 - **Disclaimer:** shown at the foot of the "Why this light" drawer ("Risk triage, not legal advice. Counsel makes privilege determinations."), not under the composer (Richard's call, 2026-10-21).
 
 ## Hard constraints

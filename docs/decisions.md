@@ -97,3 +97,11 @@ Richard renamed the product from "Privilege Perimeter" to "Privileged" (typed "P
 ## D-023 — 2026-10-21 — Guided tour as a Dynamic Island with a spotlight
 
 Richard asked for a smoother, easier-to-follow tour using beUI components. The guide is now a beUI-style Dynamic Island (pill ↔ step card, bouncy resize), with a Todo List plan of all ten steps, a spotlight that dims everything except the control to use (following menus as they open), and a tooltip saying what to do. Steps wait for the user; "Do it for me" is always available; Enter/→ advances, Esc closes. The page reserves space under the island so it never hides content. The scenarios page uses beUI Card, segment Tabs with a gliding indicator, a search field, count-up stats, and a preview dialog before running a scenario. Re-implemented in plain CSS/JS (see D-021).
+
+## D-024 — 2026-10-22 — Blocked messages come with a diagnosis and fixes
+
+Richard asked that a blocked message point to a solution. The Blocked card now lists *why*, in plain English, quoting the exact words behind each rule (counsel's name, advice phrases, labels) and the destination's problem. When the message is fine on its own and only the chat's taint blocks it, it says so; verdicts now carry `content_level` (the message alone) for that. Then *how to fix it*, best option first, each with the light it would get: send to the Counsel-directed workspace or a local model (protected); start a fresh chat (when taint is the only reason); or send without the privileged parts (when redaction leaves something useful; re-checked before sending).
+
+## D-025 — 2026-10-22 — Tour and examples become their own pages
+
+Richard found the island-and-spotlight tour too cluttered for attorneys. Replaced with: a **Guided tour page** (six steps, one idea each: the risk under *Heppner*, the three questions, why the destination matters, judgment calls, follow-on content, the record), each with the explanation on the left and a live example computed by the real gate on the right; and an **Example cases page**, a plain searchable list where "Try it" opens a normal chat with a slim banner stating the expected outcome. The "Why this light" panel now leads with the decision and the specific reasons; scores, trace, matrix and rule details sit under a collapsed "Technical details". Supersedes the guide in D-023.

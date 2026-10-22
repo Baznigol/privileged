@@ -120,6 +120,7 @@ class Verdict(BaseModel):
     suggested_redaction: str | None = None
     redaction_useful: bool = True  # False when redaction would leave nothing worth sending
     session_taint: Level
+    content_level: Level = Level.none  # this message on its own, before session taint or earlier turns
     detector_error: bool = False
     trace: list[str] = []  # step-by-step reasoning, for the Why drawer
     mode: Literal["live", "send", "export"] = "send"

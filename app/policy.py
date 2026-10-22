@@ -217,6 +217,7 @@ def decide(
                              no_counsel_legal_topic=legal_topic_without_counsel(s, cfg)),
         required_action={Light.green: "none", Light.yellow: "attest_or_redact", Light.red: "blocked"}[light],
         session_taint=session_taint,
+        content_level=assessed,
         detector_error=detector_error,
         mode=mode,
         gate_mode=gate_mode,

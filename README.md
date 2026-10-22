@@ -38,8 +38,4 @@ If [Ollama](https://ollama.com) is running on this machine, its installed models
 
 ## Try it
 
-1. Pick **Simulated consumer chatbot**, click the "Counsel's advice email" example → 🔴 Blocked, with a redaction preview.
-2. Switch to **Counsel-directed workspace** and send → 🟢 Clear. The session is now tainted.
-3. Switch to **Enterprise AI, no counsel direction** → 🟡 Review needed → attest an attorney and matter → sends.
-4. Ask "Summarize this", then **Export** the reply to **Team shared space** → 🔴 via taint.
-5. Open **Privilege log** in the sidebar and export the CSV.
+Open **Guided tour** in the sidebar: six short steps explain the risk and how the gate decides, with live examples. Then open **Example cases** and press **Try it** on any case to run it in a chat.

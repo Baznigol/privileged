@@ -150,3 +150,9 @@ def test_wv01_only_for_non_confidential_ai():
 
 def test_policy_is_deterministic():
     assert _decide(Level.likely, Tier.partial) == _decide(Level.likely, Tier.partial)
+
+
+def test_content_level_reports_the_message_alone():
+    verdict = _decide(Level.none, Tier.exposed, session_taint=Level.likely)
+    assert verdict.light == Light.red and verdict.privilege_level == Level.likely
+    assert verdict.content_level == Level.none  # blocked only because of the chat's taint

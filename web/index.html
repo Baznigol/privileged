@@ -27,9 +27,13 @@
       <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
       New chat
     </button>
-    <button class="nav-item" id="open-scenarios">
+    <button class="nav-item" id="open-tour">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>
-      Scenarios &amp; tour
+      Guided tour
+    </button>
+    <button class="nav-item" id="open-scenarios">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+      Example cases
     </button>
     <button class="nav-item" id="open-audit">
       <svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 12h6M9 16h4"/></svg>
@@ -61,12 +65,14 @@
     <section class="chat-view" id="chat-view">
       <div class="scroll" id="scroll">
         <div class="empty-state" id="empty-state">
+          <span class="hero-mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <h1>How can I help, Richard?</h1>
         </div>
         <div class="thread" id="thread"></div>
       </div>
 
       <div class="composer-wrap" id="composer-wrap">
+        <div class="case-banner" id="case-banner" hidden></div>
         <div class="gate-panel" id="gate-panel" hidden></div>
         <div class="context-chips" id="context-chips" hidden></div>
         <form class="composer" id="composer" autocomplete="off" aria-label="Message">
@@ -121,7 +127,7 @@
         <div class="empty-links" id="empty-links">
           <button type="button" class="link-btn" id="start-tour-empty">Take the 2-minute tour</button>
           <span aria-hidden="true">·</span>
-          <button type="button" class="link-btn" id="browse-scenarios">Browse scenarios</button>
+          <button type="button" class="link-btn" id="browse-scenarios">See example cases</button>
           <span aria-hidden="true">·</span>
           <span class="plus-wrap">
             <button type="button" class="link-btn" id="examples-btn" aria-haspopup="menu">Try an example</button>
@@ -131,41 +137,35 @@
       </div>
     </section>
 
-    <!-- Scenarios view -->
-    <section class="page-view scenarios" id="scenarios-view" hidden>
-      <div class="sc-head">
+    <!-- Guided tour: its own page, one idea per step -->
+    <section class="page-view tour" id="tour-view" hidden>
+      <div class="tour-top">
+        <span class="tour-count" id="tour-count"></span>
+        <div class="tour-bar" aria-hidden="true"><span id="tour-bar"></span></div>
+        <button type="button" class="btn ghost sm" id="tour-exit">Exit tour</button>
+      </div>
+      <div class="tour-stage" id="tour-stage" aria-live="polite"></div>
+      <div class="tour-nav">
+        <button type="button" class="btn ghost" id="tour-back">Back</button>
+        <span class="tour-dots" id="tour-dots" aria-hidden="true"></span>
+        <button type="button" class="btn primary" id="tour-next">Next</button>
+      </div>
+    </section>
+
+    <!-- Example cases: a plain, searchable list -->
+    <section class="page-view examples" id="scenarios-view" hidden>
+      <div class="ex-head">
         <div>
-          <h2>Scenarios</h2>
-          <p class="page-sub">See how the gate reasons. Take the tour, or open any scenario to preview it and run it live.</p>
+          <h2>Example cases</h2>
+          <p class="page-sub">Realistic messages and how the gate treats them. Open one to see why, or try it in a chat.</p>
         </div>
+      </div>
+      <div class="ex-toolbar">
         <label class="sc-search">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="scenario-search" type="search" placeholder="Search scenarios" aria-label="Search scenarios" autocomplete="off">
-          <kbd>/</kbd>
+          <input id="scenario-search" type="search" placeholder="Search cases" aria-label="Search cases" autocomplete="off">
         </label>
-      </div>
-
-      <div class="tour-hero" id="tour-hero">
-        <div class="tour-hero-text">
-          <span class="eyebrow">Guided tour · about 2 minutes</span>
-          <h3>Learn the gate in ten steps</h3>
-          <p>Click along as it highlights each control, or let it do each step for you. You'll see a message blocked, cleared, reviewed, and caught by taint.</p>
-          <button class="cta" id="start-tour"><span>Start the tour</span><span class="cta-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
-        </div>
-        <ol class="journey" aria-label="What the tour shows">
-          <li><span class="pill red">✕ Blocked</span><span>Counsel's advice → consumer chatbot</span></li>
-          <li><span class="pill green">✓ Clear</span><span>Same text → counsel workspace</span></li>
-          <li><span class="pill yellow">! Review</span><span>Enterprise AI → attest an attorney</span></li>
-          <li><span class="pill red">✕ Blocked</span><span>AI summary → shared space, by taint</span></li>
-          <li><span class="pill neutral">≡ Log</span><span>Every decision, hashed</span></li>
-        </ol>
-      </div>
-
-      <div class="sc-stats" id="sc-stats"></div>
-
-      <div class="sc-toolbar">
-        <div class="seg" id="scenario-filters" role="tablist" aria-label="Filter scenarios"><span class="seg-indicator" aria-hidden="true"></span></div>
-        <span class="sc-count" id="sc-count"></span>
+        <div class="seg" id="scenario-filters" role="tablist" aria-label="Filter by outcome"><span class="seg-indicator" aria-hidden="true"></span></div>
       </div>
       <div id="scenario-groups"></div>
     </section>
@@ -280,14 +280,6 @@
     </div>
   </div>
 </dialog>
-
-<!-- Tour / scenario guide: a Dynamic Island that morphs between a pill and a step card -->
-<div class="spotlight" id="spotlight" hidden aria-hidden="true"><span class="spot-tip" id="spot-tip"></span></div>
-<div class="island-wrap" id="island-wrap" hidden>
-  <div class="island" id="island" role="dialog" aria-live="polite" aria-label="Guide">
-    <div class="island-inner" id="island-inner"></div>
-  </div>
-</div>
 
 <!-- Confirm (used for deleting a chat) -->
 <dialog class="modal confirm" id="confirm-modal" aria-labelledby="confirm-title">
