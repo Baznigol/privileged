@@ -124,10 +124,13 @@ def _locate(text: str, evidence: list[_Evidence]) -> list[EvidenceSpan]:
 
 
 def check_evidence(out: _LLMScores, spans: list[EvidenceSpan], floor: float) -> tuple[_LLMScores, list[str]]:
-    """v2: a score at or above the floor counts only if a verbatim quote supports it.
+    """v2: a score above the floor counts in full only if a verbatim quote supports it.
 
-    Unsupported AC-01, AC-03 and WP-01 scores drop to 0, and an unsupported marking flag
-    is cleared. AC-02 is left alone: it is merged cautiously (min) anyway.
+    An unsupported AC-01, AC-03 or WP-01 score is capped at the floor: it can still ask for a
+    human look (possible → Yellow) but cannot make content likely (Red) or let it count as
+    clean. Discarding it outright turned real catches into misses (S-060, D-030), and a miss
+    costs more than a false flag. An unsupported marking flag is cleared: the rules detect
+    labels themselves. AC-02 is left alone: it is merged cautiously (min) anyway.
     """
     supported = {s.rule_id for s in spans}
     names = {"ac01": "AC-01", "ac03": "AC-03", "wp01": "WP-01"}
@@ -135,9 +138,9 @@ def check_evidence(out: _LLMScores, spans: list[EvidenceSpan], floor: float) -> 
     notes: list[str] = []
     for field, rule in names.items():
         score = getattr(out, field)
-        if score >= floor and rule not in supported:
-            updates[field] = 0.0
-            notes.append(f"The model's {rule} score ({score:.2f}) was discarded: no quote from the text supports it.")
+        if score > floor and rule not in supported:
+            updates[field] = floor
+            notes.append(f"The model's {rule} score ({score:.2f}) was capped at {floor:.2f}: no quote from the text supports it.")
     if out.markings and "MK-01" not in supported:
         updates["markings"] = False
         notes.append("The model reported a privilege label but quoted none, so it was ignored.")

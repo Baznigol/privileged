@@ -188,61 +188,38 @@
     </section>
 
     <!-- Example cases: a plain, searchable list -->
-    <section class="page-view examples" id="scenarios-view" hidden>
-      <div class="ex-head">
-        <div>
-          <h2>Example cases</h2>
-          <p class="page-sub">Realistic messages and how the gate treats them. Open one to see why, or try it in a chat.</p>
-        </div>
-      </div>
-      <div class="ex-toolbar">
-        <label class="sc-search">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="scenario-search" type="search" placeholder="Search cases" aria-label="Search cases" autocomplete="off">
-        </label>
-        <div class="seg" id="scenario-filters" role="tablist" aria-label="Filter by outcome"><span class="seg-indicator" aria-hidden="true"></span></div>
-      </div>
-      <div id="scenario-groups"></div>
+    <!-- Pages share one pattern (D-034): title + one action, tabs, search, table. -->
+    <section class="page-view hv" id="scenarios-view" hidden>
+      <header class="hv-head"><h1 class="hv-title">Example cases</h1></header>
+      <div class="hv-tabs" id="scenario-filters" role="tablist" aria-label="Filter by outcome"></div>
+      <div class="hv-toolbar"><label class="hv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="scenario-search" type="search" placeholder="Search" aria-label="Search" autocomplete="off"></label></div>
+      <table class="hv-table" id="scenario-table"></table>
     </section>
 
-    <!-- All chats -->
-    <section class="page-view chats-page" id="chats-view" hidden>
-      <div class="ex-head">
-        <h2>All chats</h2>
-        <p class="page-sub">Chats that contain privileged material are labelled, and their titles are hidden. Show titles only where no one else can see your screen.</p>
-      </div>
-      <div class="ex-toolbar">
-        <label class="sc-search">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="chats-search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off">
-        </label>
-        <label class="switch"><input type="checkbox" id="chats-reveal"><span class="switch-ui" aria-hidden="true"></span>Show titles of privileged chats</label>
-      </div>
-      <div class="ex-list" id="chats-list"></div>
+    <section class="page-view hv" id="chats-view" hidden>
+      <header class="hv-head"><h1 class="hv-title">Chats</h1>
+        <button class="btn primary" id="chats-new" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat</button></header>
+      <div class="hv-tabs" id="chats-tabs" role="tablist" aria-label="Filter chats"></div>
+      <div class="hv-toolbar"><label class="hv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="chats-search" type="search" placeholder="Search" aria-label="Search" autocomplete="off"></label><span class="grow"></span>
+        <div class="hv-tools"><button class="hv-tool" id="chats-reveal" type="button" aria-pressed="false" title="Show titles of privileged chats" aria-label="Show titles of privileged chats">
+          <svg viewBox="0 0 24 24" class="eye-off"><path d="M3 3l18 18M10.6 6.1A9.7 9.7 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-3.2 3.8M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6a8.7 8.7 0 0 0 3.6-.8M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+          <svg viewBox="0 0 24 24" class="eye-on"><path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+      <table class="hv-table" id="chats-table"></table>
     </section>
 
-    <!-- Reviews -->
-    <section class="page-view reviews-page" id="reviews-view" hidden>
-      <div class="ex-head">
-        <h2>Reviews</h2>
-        <p class="page-sub" id="reviews-sub"></p>
-      </div>
-      <div id="reviews-list"></div>
+    <section class="page-view hv" id="reviews-view" hidden>
+      <header class="hv-head"><h1 class="hv-title">Reviews</h1></header>
+      <div class="hv-tabs" id="reviews-tabs" role="tablist" aria-label="Filter reviews"></div>
+      <div class="hv-toolbar"><label class="hv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="reviews-search" type="search" placeholder="Search" aria-label="Search" autocomplete="off"></label></div>
+      <table class="hv-table" id="reviews-table"></table>
     </section>
 
-    <!-- Audit view -->
-    <section class="page-view" id="audit-view" hidden>
-      <div class="audit-head">
-        <div>
-          <h2>Privilege log</h2>
-          <p class="page-sub">A record of every decision the gate makes. Message text is never stored; each entry keeps only a SHA-256 fingerprint.</p>
-        </div>
-        <div class="audit-actions">
-          <button class="btn ghost" id="close-audit">Back to chat</button>
-          <a class="btn primary" href="/api/audit.csv" download>Export CSV</a>
-        </div>
-      </div>
-      <div class="table-wrap"><table class="audit-table" id="audit-table"></table></div>
+    <section class="page-view hv" id="audit-view" hidden>
+      <header class="hv-head"><h1 class="hv-title">Privilege log</h1>
+        <a class="btn primary" href="/api/audit.csv" download><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export CSV</a></header>
+      <div class="hv-tabs" id="audit-tabs" role="tablist" aria-label="Filter by light"></div>
+      <div class="hv-toolbar"><label class="hv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="audit-search" type="search" placeholder="Search" aria-label="Search" autocomplete="off"></label></div>
+      <table class="hv-table" id="audit-table"></table>
     </section>
   </main>
 
@@ -262,7 +239,7 @@
 </div>
 
 <!-- Yellow: review needed -->
-<dialog class="modal" id="yellow-modal" aria-labelledby="yellow-title">
+<dialog autofocus class="modal" id="yellow-modal" aria-labelledby="yellow-title">
   <div class="modal-inner">
     <div class="modal-head">
       <div>
@@ -329,7 +306,7 @@
 </dialog>
 
 <!-- AI models -->
-<dialog class="modal key-modal" id="key-modal" aria-labelledby="key-title">
+<dialog autofocus class="modal key-modal" id="key-modal" aria-labelledby="key-title">
   <div class="modal-inner">
     <div class="modal-head">
       <h2 id="key-title">AI models</h2>
@@ -346,7 +323,7 @@
 </dialog>
 
 <!-- Add context / instructions -->
-<dialog class="modal" id="context-modal" aria-labelledby="context-title">
+<dialog autofocus class="modal" id="context-modal" aria-labelledby="context-title">
   <div class="modal-inner">
     <div class="modal-head">
       <h2 id="context-title">Add context</h2>
@@ -369,9 +346,9 @@
 </dialog>
 
 <!-- Confirm (used for deleting a chat) -->
-<dialog class="modal confirm" id="confirm-modal" aria-labelledby="confirm-title">
+<dialog autofocus class="modal confirm" id="confirm-modal" aria-labelledby="confirm-title">
   <div class="modal-inner">
-    <h2 id="confirm-title"></h2>
+    <div class="modal-head"><h2 id="confirm-title"></h2></div>
     <p class="modal-expl" id="confirm-body"></p>
     <div class="modal-foot">
       <button type="button" class="btn ghost" id="confirm-cancel">Cancel</button>
@@ -381,7 +358,11 @@
 </dialog>
 
 <!-- Scenario preview -->
-<dialog class="modal sc-preview" id="sc-preview" aria-labelledby="sc-preview-title">
+<dialog autofocus class="modal review-modal" id="review-modal" aria-label="Review request">
+  <div class="modal-inner" id="review-modal-body"></div>
+</dialog>
+
+<dialog autofocus class="modal sc-preview" id="sc-preview" aria-labelledby="sc-preview-title">
   <div class="modal-inner" id="sc-preview-body"></div>
 </dialog>
 

@@ -70,12 +70,12 @@ def test_policy_runs_v2_with_three_readings_at_send_and_one_live():
 
 # ---- evidence check ----
 
-def test_scores_without_a_supporting_quote_are_discarded():
+def test_scores_without_a_supporting_quote_are_capped_at_the_floor():
     out = reading(ac01=0.9, ac03=0.8, wp01=0.9, markings=True, evidence=[("My advice is no", "AC-03")])
     spans = llm._locate(ADVICE, out.evidence)
     checked, notes = llm.check_evidence(out, spans, floor=0.4)
     assert checked.ac03 == 0.8           # quoted, kept
-    assert checked.ac01 == 0.0 and checked.wp01 == 0.0
+    assert checked.ac01 == 0.4 and checked.wp01 == 0.4  # can ask for a look, can't make it likely
     assert checked.markings is False
     assert len(notes) == 3
 
@@ -83,7 +83,22 @@ def test_scores_without_a_supporting_quote_are_discarded():
 def test_a_quote_that_is_not_in_the_text_does_not_count():
     out = reading(ac01=0.9, evidence=[("Sam from Legal", "AC-01")])
     checked, _ = llm.check_evidence(out, llm._locate(FIVE_K, out.evidence), floor=0.4)
-    assert checked.ac01 == 0.0
+    assert checked.ac01 == 0.4
+
+
+def test_an_unquoted_catch_still_gets_a_human_look(model):
+    # S-060: the rules miss a first-name request to counsel. A reading that flags it without a
+    # quote must not be thrown away, or v2 would miss what v1 catches.
+    text = "Dana, looping you in on the Kestrel renewal thread. Their redlines are attached; can you take a look?"
+    unquoted = reading(ac01=0.9, ac03=0.7, evidence=[("can you take a look", "AC-03")])
+    model(unquoted, unquoted, unquoted)
+    assert send(text).light.value == "yellow"
+
+
+def test_an_unquoted_reading_cannot_make_it_red(model):
+    hallucinated = reading(ac01=1.0, ac03=1.0, ac02=0.9)
+    model(hallucinated, hallucinated, hallucinated)
+    assert send("Can you tidy up these sprint notes for Thursday?").light.value == "yellow"
 
 
 # ---- combining readings ----

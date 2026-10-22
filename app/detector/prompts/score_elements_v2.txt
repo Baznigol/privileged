@@ -15,7 +15,7 @@ Flags:
 - dual_purpose: true if the text mixes a business purpose and a plausible legal-advice purpose and neither clearly predominates.
 - third_party_present: true if someone outside the company and its counsel is a sender or recipient.
 
-Evidence is required. For every element you score 0.4 or higher, and for the markings flag, quote at least one short exact substring of the text (verbatim, under 120 characters) tagged with that element (AC-01, AC-02, AC-03, WP-01, MK-01, DP-01). A score with no matching quote is discarded. Quote up to 8 substrings in total.
+Evidence is required. For every element you score 0.4 or higher, and for the markings flag, quote at least one short exact substring of the text (verbatim, under 120 characters) tagged with that element (AC-01, AC-02, AC-03, WP-01, MK-01, DP-01). A score with no matching quote counts for little. Quote up to 8 substrings in total.
 
 Rationale: one or two sentences, plain English, saying what the communication is for and why the elements scored as they did.
 
