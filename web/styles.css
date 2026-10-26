@@ -1261,3 +1261,15 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .taint-badge[data-tone="protected"] { color: var(--green); border-color: var(--green-line); }
 .taint-badge[data-tone="protected"] .dot { background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
 .taint-badge[data-tone="protected"]:hover { background: var(--green-bg); }
+
+/* Thinking stream (D-041): soft grey words with a slow shimmer, stepping through the checks. */
+.msg.thinking { display: block; }
+.think-line { padding: 4px 0 2px; min-height: 24px; }
+.think-word { display: inline-block; font-size: 15px; letter-spacing: -0.005em; color: transparent;
+  background: linear-gradient(90deg, var(--g400) 0%, var(--g400) 40%, var(--g700) 50%, var(--g400) 60%, var(--g400) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text;
+  animation: think-shimmer 1.8s linear infinite; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+.think-word.out { opacity: 0; transform: translateY(-3px); }
+@keyframes think-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.msg.user.pending-msg .bubble { opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .think-word { animation: none; color: var(--g500); background: none; } }

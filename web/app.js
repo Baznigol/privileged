@@ -35,11 +35,16 @@ const isAttorney = () => state.user?.role === "attorney";
 // ---------- helpers ----------
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
+  let res;
+  try {
+    res = await fetch(path, {
     headers: { "Content-Type": "application/json" },
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
+    });
+  } catch (_) {
+    throw new Error("Can't reach the Privileged server. Is it running?");
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch (_) { /* not JSON */ }
@@ -553,16 +558,61 @@ async function newSession() {
 
 // ---------- sending ----------
 
+/** The "thinking" line under a sent message: soft shimmering words that step through the
+ *  checks and then the reply. stop() resolves after a short minimum, so it never flickers. */
+function thinking(dest) {
+  const model = dest?.type === "local" ? `Asking ${dest.model} on this device` : "Asking the model";
+  const steps = ["Reading your message", "Checking who's involved", "Looking for legal advice", "Checking confidentiality",
+    "Reviewing the destination's terms", "Checking what this chat already holds", model, "Drafting a reply", "Checking the reply"];
+  const word = el("span", { class: "think-word" }, steps[0]);
+  const node = el("div", { class: "msg assistant thinking", role: "status", "aria-live": "polite" }, el("div", { class: "think-line" }, word));
+  const started = performance.now();
+  let i = 0;
+  const timer = setInterval(() => {
+    if (i >= steps.length - 1) return;  // stay on the last step until the answer arrives
+    i += 1;
+    word.classList.add("out");
+    setTimeout(() => { word.textContent = steps[i]; word.classList.remove("out"); }, 180);
+  }, 950);
+  return {
+    node,
+    async stop() {
+      const left = 1400 - (performance.now() - started);
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      clearInterval(timer);
+      node.remove();
+    },
+  };
+}
+
 async function send(extra = {}) {
   const text = $("#input").value;
   if (!text.trim() || !state.session) return;
   $("#send").disabled = true;
   setLight("checking");
+  // Show the message and the thinking stream straight away; both go if it isn't sent.
+  const wasEmpty = $("#chat-view").classList.contains("is-empty");
+  const pending = el("div", { class: "msg user enter pending-msg" }, el("div", { class: "bubble" }, text));
+  const think = thinking(destById(currentDest()));
+  $("#chat-view").classList.remove("is-empty");
+  $("#thread").append(pending, think.node);
+  setInput("");  // it's on its way; it comes back below if it's held or blocked
+  scrollToEnd();
+  const clearPending = async () => { await think.stop(); pending.remove(); $("#chat-view").classList.toggle("is-empty", wasEmpty && !state.session.messages.length); };
   try {
-    const res = await api("/api/chat", {
-      method: "POST",
-      body: { session_id: state.session.id, destination_id: currentDest(), text, ...extra },
-    });
+    let res;
+    try {
+      res = await api("/api/chat", {
+        method: "POST",
+        body: { session_id: state.session.id, destination_id: currentDest(), text, ...extra },
+      });
+    } catch (err) {
+      await clearPending();
+      setInput(text);  // nothing was sent: give the text back
+      throw err;
+    }
+    await clearPending();
+    if (!res.sent) setInput(text);  // held or blocked: the text stays in the box for the fixes
     showVerdict(res.verdict, text);
     if (res.sent) {
       setInput("");

@@ -26,7 +26,7 @@ Three things to land:
 - [ ] Rehearse the 2-minute script twice with a timer.
 
 **Thirty minutes before**
-- [ ] Start the app: `uvicorn app.main:app` (from the project folder), open http://localhost:8000.
+- [ ] Start the app **in your own terminal** (from the project folder): `.venv/bin/uvicorn app.main:app --port 8000`, then open http://localhost:8000. Servers started for you inside the Claude app can be stopped when idle, which shows up as "Can't reach the Privileged server".
 - [ ] Optional clean slate: move the dev database aside so the sidebar shows only demo chats: `mv privilege_perimeter.db privilege_perimeter.db.bak`, then restart.
 - [ ] Light theme (sun icon, top right). Browser at 100% zoom, window about 1440×900, sidebar open.
 - [ ] You should see **"How can I help, Tom?"**: the app opens as **Tom Becker**, an employee. If not, bottom left → **Sign out**.
@@ -259,6 +259,7 @@ Answer honestly, in your own words. A good frame: you designed the legal logic, 
 | The "on this device" option is missing | Ollama isn't running, or no installed model loads. Use **Use counsel workspace**. |
 | Export shows nothing to export | Export from the AI's reply, not your own message. |
 | The page looks stale | Hard refresh (Cmd+Shift+R). |
-| The app won't load | Restart `uvicorn app.main:app`; check nothing else is on port 8000. |
+| "Can't reach the Privileged server" | The server stopped. Start it in your own terminal, where nothing will stop it: `.venv/bin/uvicorn app.main:app --port 8000`, then refresh. |
+| The app won't load | Same as above; check nothing else is on port 8000. |
 
 **If you lose your place:** open **Example cases**, search "consumer", press **Try it** on *GC advice email pasted into consumer chatbot*, and continue from beat 1.
