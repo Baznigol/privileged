@@ -32,6 +32,10 @@ pytest
 python -m evals.run_evals --rules-only
 ```
 
+## Signing in
+
+Every demo account signs in with its email (or full name) and one shared password: `privileged`, set by `DEMO_PASSWORD` in `.env`. Try **t.becker@bramblewood.example** (an employee) and **d.ruiz@bramblewood.example** (an attorney). This is a demo stand-in for company sign-in (SSO); the server still enforces who may do what. Attorneys can add people (bottom-left menu → **Add person**) and mark them as having left; people added in the app are stored in `config/roster_local.yaml`, which is not committed.
+
 ## Local models
 
 If [Ollama](https://ollama.com) is running on this machine, its installed models appear in the destination picker under "On this device". They count as a protected destination, because nothing leaves your computer.

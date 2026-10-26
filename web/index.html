@@ -19,6 +19,24 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+<!-- Sign in (D-038): every demo account shares one password; see README. -->
+<div class="signin" id="signin" hidden>
+  <form class="signin-card" id="signin-form">
+    <div class="signin-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Privileged</span></div>
+    <h1>Sign in</h1>
+    <label for="signin-login">Email or name</label>
+    <input id="signin-login" autocomplete="username" placeholder="name@bramblewood.example" required>
+    <label for="signin-password">Password</label>
+    <input id="signin-password" type="password" autocomplete="current-password" required>
+    <p class="error" id="signin-error" hidden></p>
+    <button class="btn primary signin-go" type="submit">Sign in</button>
+    <div class="signin-demo">
+      <p>Demo accounts</p>
+      <div id="signin-accounts"></div>
+      <small>Every demo account uses the same password.</small>
+    </div>
+  </form>
+</div>
 <div class="app" id="app">
 
   <!-- Sidebar -->
@@ -65,12 +83,28 @@
         <svg viewBox="0 0 24 24" class="user-chev"><path d="m7 15 5-5 5 5"/></svg>
       </button>
       <div class="menu user-menu" id="user-menu" role="menu" hidden>
-        <div class="menu-label">Signed in as (demo)</div>
-        <div id="user-list"></div>
+        <div class="um-who" id="um-who"></div>
         <div class="menu-sep"></div>
+        <button type="button" role="menuitem" id="open-add-person">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>
+          Add person
+        </button>
+        <button type="button" role="menuitem" id="open-people">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>
+          People
+        </button>
         <button type="button" role="menuitem" id="open-key">
           <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>
           AI models
+        </button>
+        <div class="menu-sep"></div>
+        <button type="button" role="menuitem" id="switch-account">
+          <svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
+          Switch account
+        </button>
+        <button type="button" role="menuitem" id="sign-out">
+          <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>
+          Sign out
         </button>
       </div>
     </div>
@@ -214,6 +248,14 @@
       <table class="hv-table" id="reviews-table"></table>
     </section>
 
+    <section class="page-view hv" id="people-view" hidden>
+      <header class="hv-head"><h1 class="hv-title">People</h1>
+        <button class="btn primary" id="people-add" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add person</button></header>
+      <div class="hv-tabs" id="people-tabs" role="tablist" aria-label="Filter people"></div>
+      <div class="hv-toolbar"><label class="hv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="people-search" type="search" placeholder="Search" aria-label="Search people" autocomplete="off"></label></div>
+      <table class="hv-table" id="people-table"></table>
+    </section>
+
     <section class="page-view hv" id="audit-view" hidden>
       <header class="hv-head"><h1 class="hv-title">Privilege log</h1>
         <a class="btn primary" href="/api/audit.csv" download><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export CSV</a></header>
@@ -237,6 +279,38 @@
     <p class="drawer-foot">Risk triage, not legal advice. Counsel makes privilege determinations.</p>
   </aside>
 </div>
+
+<!-- Add a person to the roster (D-037) -->
+<dialog autofocus class="modal person-modal" id="person-modal" aria-labelledby="person-title">
+  <form class="modal-inner" id="person-form" autocomplete="off">
+    <div class="modal-head">
+      <h2 id="person-title">Add person</h2>
+      <button type="button" class="icon-btn" id="close-person" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="field-col">
+      <label>Role</label>
+      <div class="role-pick" id="person-kind" role="radiogroup" aria-label="Role"></div>
+      <p class="field-hint" id="person-kind-hint"></p>
+      <label for="person-name">Full name</label>
+      <input id="person-name" maxlength="120" placeholder="e.g. Grace Whitfield" required>
+      <label for="person-title-input">Title</label>
+      <input id="person-title-input" maxlength="120" placeholder="e.g. Senior Counsel, Employment" required>
+      <div id="person-firm-row" hidden>
+        <label for="person-firm">Firm</label>
+        <input id="person-firm" maxlength="120" placeholder="e.g. Pell &amp; Quarry LLP">
+      </div>
+      <label for="person-email">Email <span class="muted">(optional)</span></label>
+      <input id="person-email" type="email" maxlength="200" placeholder="name@bramblewood.example">
+      <label for="person-start">Start date</label>
+      <input id="person-start" type="date">
+    </div>
+    <p class="error" id="person-error" hidden></p>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" id="person-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Add person</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- Yellow: review needed -->
 <dialog autofocus class="modal" id="yellow-modal" aria-labelledby="yellow-title">
@@ -316,7 +390,7 @@
     <div class="providers" id="providers"></div>
     <div class="answers-row" id="answers-row">
       <span>Chat replies come from</span>
-      <select id="chat-provider" aria-label="Chat replies come from"></select>
+      <div class="model-pick" id="chat-provider"></div>
     </div>
     <p class="key-note" id="key-note"></p>
   </div>

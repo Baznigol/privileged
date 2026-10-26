@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import ai_settings, audit, gate, reviews, taint
+from app import ai_settings, audit, roster_admin, gate, reviews, taint
 from app.config import ROOT, get_legal_team, get_settings
 from app.destinations import all_destinations, get_destination, tier_for
 from app.models import (
@@ -29,10 +30,23 @@ from app.models import (
 )
 from app.providers import model_label
 from app.providers import reply as provider_reply
-from app.users import current_user, require_attorney, users
+from app.users import SESSION_COOKIE, current_user, require_attorney, sign_in, sign_out, user_for_token, users
 
 app = FastAPI(title="Privileged")
 WEB_DIR = ROOT / "web"
+
+
+# The API needs a signed-in session (D-038), except signing in itself.
+_OPEN_API = {"/api/login", "/api/logout", "/api/me"}
+
+
+@app.middleware("http")
+async def require_sign_in(request, call_next):
+    path = request.url.path
+    if (get_settings().auth_mode == "password" and path.startswith("/api/") and path not in _OPEN_API
+            and user_for_token(request.cookies.get(SESSION_COOKIE)) is None):
+        return JSONResponse({"detail": "Sign in first."}, status_code=401)
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -115,8 +129,32 @@ class ChatProviderRequest(BaseModel):
     provider: Literal["anthropic", "openai", "simulated"]
 
 
+class ChatModelRequest(BaseModel):
+    provider: Literal["anthropic", "openai"]
+    model: str = Field(min_length=1, max_length=120)
+
+
 class OllamaRequest(BaseModel):
     url: str = Field(min_length=1, max_length=200)
+
+
+class LoginRequest(BaseModel):
+    login: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class PersonCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=120)
+    kind: Literal["attorney", "outside_counsel", "legal_staff", "business"]
+    email: str | None = Field(default=None, max_length=200)
+    firm: str | None = Field(default=None, max_length=120)
+    start: str | None = None
+
+
+class PersonLeave(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    end: str | None = None
 
 
 class ReviewDecision(BaseModel):
@@ -170,6 +208,17 @@ def remove_ai_key(provider: str, request: Request) -> dict:
 @app.put("/api/settings/ai/chat-provider")
 def set_chat_provider(req: ChatProviderRequest, request: Request) -> dict:
     return _ai_change(request, ai_settings.set_chat_provider, req.provider)
+
+
+@app.get("/api/settings/ai/models")
+def list_ai_models(refresh: bool = False) -> dict:
+    """The models each saved key can use. Lists only; never returns a key."""
+    return ai_settings.models_by_provider(refresh=refresh)
+
+
+@app.put("/api/settings/ai/chat-model")
+def set_chat_model(req: ChatModelRequest, request: Request) -> dict:
+    return _ai_change(request, ai_settings.set_chat_model, req.provider, req.model)
 
 
 @app.put("/api/settings/ai/ollama")
@@ -303,6 +352,45 @@ def chat(req: ChatRequest, request: Request) -> ChatResponse:
 @app.get("/api/me")
 def me(request: Request) -> dict:
     return current_user(request)
+
+
+@app.post("/api/login")
+def login(req: LoginRequest, response: Response) -> dict:
+    user, token = sign_in(req.login, req.password)
+    # HttpOnly: page scripts can't read it. SameSite=Lax: other sites can't send it with their requests.
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=12 * 3600, path="/")
+    return user
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response) -> dict:
+    sign_out(request.cookies.get(SESSION_COOKIE))
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.get("/api/people")
+def list_people() -> list[dict]:
+    return roster_admin.list_people()
+
+
+@app.post("/api/people")
+def add_person(req: PersonCreate, request: Request) -> dict:
+    require_attorney(current_user(request), "add people to the roster")
+    try:
+        return roster_admin.add_person(**req.model_dump())
+    except (roster_admin.RosterError, ValueError) as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/api/people/leave")
+def person_left(req: PersonLeave, request: Request) -> dict:
+    user = current_user(request)
+    require_attorney(user, "change the roster")
+    try:
+        return roster_admin.mark_left(req.name, end=req.end, by=user["name"])
+    except (roster_admin.RosterError, ValueError) as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.post("/api/reviews")

@@ -1161,3 +1161,93 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 @media (min-width: 1200px) { .app.drawer-open .main { margin-right: 416px; } }
 .gate-panel { flex-wrap: wrap; row-gap: 8px; }
 .gs-text { flex: 1 1 260px; }
+
+/* Tour lists, after Harvey (D-036): one bordered list with hairline rows, plain sans
+   questions, serif detail, quotes as ordinary quoted text. No chips, no tinted boxes. */
+.checklist, .dest-table, .mini-log, .mock-review { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: none; overflow: hidden; gap: 0; }
+.checklist { display: block; }
+.checklist li { display: block; padding: 14px 18px; border: 0; border-radius: 0; background: none; }
+.checklist li + li { border-top: 1px solid var(--border); }
+.checklist .chk { display: none; }
+.ck-q { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ck-q b { font-weight: 500; font-size: 14.5px; color: var(--text); }
+.ck-ans { font-size: 13px; color: var(--muted); }
+.ck-detail { margin: 4px 0 0; font-family: var(--serif); font-size: 15.5px; line-height: 1.55; color: var(--text-2); }
+.checklist q { background: none; padding: 0; border-radius: 0; color: var(--text); font-weight: 400; }
+.result-line { padding: 10px 2px 0; gap: 10px; font-size: 13.5px; }
+.result-line > span:first-child { color: var(--muted); }
+.result-line .lt { color: var(--text); }
+.dest-row { padding: 14px 18px; }
+.dest-row b { font-weight: 500; }
+.dest-row > div { font-size: 13.5px; }
+.mock-review { padding: 0; gap: 0; }
+.mock-head { padding: 14px 18px; margin: 0; border-bottom: 1px solid var(--border); }
+.mock-head b { font-weight: 500; }
+.mock-opt { border: 0; border-radius: 0; padding: 12px 18px; }
+.mock-opt + .mock-opt { border-top: 1px solid var(--border); }
+.mock-opt b { font-weight: 500; }
+.mock-opt.best { background: var(--g100); border-color: transparent; }
+.ml-row { padding: 12px 18px; }
+.ml-row.head { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.checklist li > .ck-q { flex-direction: row; align-items: baseline; justify-content: space-between; font-size: 14.5px; }
+.doc-label { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 400; color: var(--muted); margin: 0 0 8px 2px; }
+/* Tour checklist: the grey detail and the answer a step smaller than the question. */
+.ck-detail { font-size: 14px; line-height: 1.5; margin-top: 3px; }
+.ck-ans { font-size: 12.5px; }
+
+/* Model picker: a styled menu in place of the native select (matches the other menus). */
+.model-pick { position: relative; }
+.mp-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 12px; border: 1px solid var(--border-strong); border-radius: 6px;
+  background: var(--surface); color: var(--text); font-size: 13.5px; max-width: 260px; }
+.mp-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-btn svg { width: 15px; height: 15px; color: var(--faint); flex-shrink: 0; transition: transform 160ms var(--ease-out); }
+.mp-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mp-btn:hover:not(:disabled) { border-color: var(--g400); }
+.mp-btn:disabled { color: var(--muted); cursor: default; }
+.mp-menu { right: 0; top: 40px; min-width: 240px; max-height: 320px; overflow-y: auto; }
+.mp-label { font-size: 12px; color: var(--faint); padding: 8px 10px 4px; }
+.mp-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; }
+.menu .mp-item svg { width: 15px; height: 15px; color: var(--text); margin: 0; }
+.mp-note { margin: 0; padding: 4px 10px 8px; font-size: 13px; color: var(--muted); }
+.mp-static { display: flex; flex-direction: column; align-items: flex-end; font-size: 13.5px; color: var(--text); }
+.mp-static small { font-size: 12px; color: var(--faint); }
+.mp-menu { position: fixed; right: auto; z-index: 60; }
+.provider-body .model-pick .mp-btn { width: 100%; max-width: none; justify-content: space-between; height: 36px; }
+.field-hint { font-size: 12px; color: var(--faint); }
+
+/* =====================================================================
+   Sign in (D-038) and people (D-037)
+   ===================================================================== */
+.signin { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: var(--bg); overflow-y: auto; }
+.signin-card { width: min(400px, 100%); display: flex; flex-direction: column; gap: 6px; }
+.signin-brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 20px; color: var(--text); margin-bottom: 28px; }
+.signin-card h1 { margin: 0 0 18px; font-family: var(--serif); font-weight: 400; font-size: 34px; letter-spacing: -0.02em; color: var(--text); }
+.signin-card label { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.signin-card input { height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 14.5px; }
+.signin-card input:focus { outline: none; border-color: var(--ink); }
+.signin-go { margin-top: 16px; height: 40px; width: 100%; }
+.signin-card .error { margin-top: 6px; }
+.signin-demo { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.signin-demo p { margin: 0; font-size: 13px; color: var(--muted); }
+.signin-demo small { font-size: 12.5px; color: var(--faint); }
+#signin-accounts { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.signin-acct { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; background: transparent; text-align: left; color: var(--text); }
+.signin-acct + .signin-acct { border-top: 1px solid var(--border); }
+.signin-acct:hover { background: var(--tint); }
+.signin-acct span:last-child { display: flex; flex-direction: column; }
+.signin-acct b { font-weight: 500; font-size: 14px; }
+.signin-acct small { font-size: 12.5px; color: var(--muted); }
+.signin .avatar { background: var(--g200); color: var(--text); }
+
+.um-who { display: flex; flex-direction: column; padding: 8px 10px 4px; }
+.um-who b { font-weight: 500; font-size: 14px; color: var(--text); }
+.um-who small { font-size: 12.5px; color: var(--muted); }
+
+.person-modal { width: min(520px, calc(100vw - 32px)); }
+.role-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 8px; background: var(--g100); }
+.role-opt { flex: 1 1 auto; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+.role-opt:hover { color: var(--text); }
+.role-opt[aria-checked="true"] { background: var(--surface); color: var(--text); font-weight: 500; box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(15, 14, 13, 0.06); }
+#person-kind-hint { margin: 2px 0 4px; line-height: 1.45; }
+.hv-name .avatar.sm { width: 26px; height: 26px; font-size: 10.5px; background: var(--g200); color: var(--text); }
+.hv-name .avatar.sm[data-role="attorney"] { background: var(--ink); color: var(--ivory); }

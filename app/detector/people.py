@@ -7,10 +7,12 @@ are not counsel. Header parsing finds each message in a forwarded chain, with it
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from pathlib import Path
 
 import yaml
 
@@ -116,9 +118,28 @@ def _roles(entry: dict, default_role: str) -> tuple[RoleSpan, ...]:
     return tuple(RoleSpan(r["role"], r.get("title", ""), _to_date(r.get("start")), _to_date(r.get("end"))) for r in raw)
 
 
+# People added in the app (D-037); git-ignored. PP_ROSTER_LOCAL redirects it (tests use a temp file).
+LOCAL_ROSTER = Path(os.environ.get("PP_ROSTER_LOCAL", CONFIG_DIR / "roster_local.yaml"))
+
+
+def load_local_roster() -> dict:
+    """People added in the app and departures recorded there. Empty if none."""
+    if not LOCAL_ROSTER.exists():
+        return {"people": [], "departures": []}
+    raw = yaml.safe_load(LOCAL_ROSTER.read_text()) or {}
+    return {"people": raw.get("people") or [], "departures": raw.get("departures") or []}
+
+
+def _with_departure(person: Person, end: date) -> Person:
+    """Close the person's current role on `end`; earlier roles are untouched."""
+    roles = tuple(RoleSpan(r.role, r.title, r.start, end) if r.end is None else r for r in person.roles)
+    return Person(person.name, person.email, roles, person.informal_titles)
+
+
 @lru_cache
 def load_roster() -> Roster:
     team = get_legal_team()
+    local = load_local_roster()
     people: list[Person] = []
     for section, default in (("in_house_counsel", "attorney"), ("legal_staff", "legal_staff"), ("business_people", "business")):
         for e in team.get(section, []):
@@ -126,14 +147,25 @@ def load_roster() -> Roster:
     for firm in team.get("outside_counsel", []):
         for a in firm.get("attorneys", []):
             people.append(Person(a["name"], a.get("email"), _roles(a, "attorney")))
+    # People added in the app. Outside counsel bring their firm and email domain with them.
+    extra_firms: list[str] = []
+    extra_domains: list[str] = []
+    for e in local["people"]:
+        people.append(Person(e["name"], e.get("email"), (RoleSpan(e["role"], e.get("title", ""), _to_date(e.get("start")), _to_date(e.get("end"))),)))
+        if e.get("firm"):
+            extra_firms.append(e["firm"])
+            if e.get("email") and "@" in e["email"]:
+                extra_domains.append(e["email"].split("@", 1)[1].lower())
+    ends = {d["name"].lower(): _to_date(d["end"]) for d in local["departures"]}
+    people = [_with_departure(p, ends[p.name.lower()]) if p.name.lower() in ends else p for p in people]
     ci_path = CONFIG_DIR / "common_interest.yaml"
     raw_ci = yaml.safe_load(ci_path.read_text()).get("agreements", []) if ci_path.exists() else []
     agreements = tuple(Agreement(a["id"], tuple(d.lower() for d in a["domains"]), _to_date(a["effective_date"])) for a in raw_ci)
     return Roster(
         people=tuple(people),
         company_domains=tuple(team["company_domains"]),
-        counsel_domains=tuple(d for f in team.get("outside_counsel", []) for d in f["domains"]),
-        firms=tuple(f["firm"] for f in team.get("outside_counsel", [])),
+        counsel_domains=tuple(dict.fromkeys([d for f in team.get("outside_counsel", []) for d in f["domains"]] + extra_domains)),
+        firms=tuple(dict.fromkeys([f["firm"] for f in team.get("outside_counsel", [])] + extra_firms)),
         agreements=agreements,
     )
 

@@ -7,7 +7,7 @@ A recorded walkthrough for an in-house legal interview. Five beats, about 20 sec
 - [ ] Start the app: `uvicorn app.main:app` and open http://localhost:8000.
 - [ ] Optional clean slate: move the dev database aside (`mv privilege_perimeter.db privilege_perimeter.db.bak`) and restart, so the sidebar shows only demo chats.
 - [ ] Light theme (sun icon, top right). Browser window about 1440 × 900, sidebar open, zoom 100%.
-- [ ] Person at the bottom left: **Tom Becker** (Account Executive, an employee).
+- [ ] Sign in as **Tom Becker** (Account Executive, an employee): `t.becker@bramblewood.example`, password `privileged` (the shared demo password).
 - [ ] If an Anthropic key is set, the chip above the name reads "Rules + Claude"; otherwise "Rules only". Either works; say which in the open.
 - [ ] Have the email ready to paste: on an empty chat, the **Try an example** link under the composer → **Counsel's advice email** fills it in.
 
@@ -37,7 +37,7 @@ Screen: the empty chat, "How can I help, Tom?"
 
 1. **New chat**. Destination: **Enterprise AI, no counsel direction**. Paste the same email, Send.
 2. The window **Choose how to proceed** opens (Review needed). As Tom, choose **Ask a lawyer** → Dana Ruiz, note "For the Kestrel call" → **Send to the lawyer**.
-3. Bottom left: switch to **Dana Ruiz** (Attorney). Open **Reviews**; the request is waiting. Click it, pick the matter **BW-COM-2026-031**, **Approve and send**.
+3. Bottom left → **Switch account** → sign in as **Dana Ruiz** (`d.ruiz@bramblewood.example`, same password). Open **Reviews**; the request is waiting. Click it, pick the matter **BW-COM-2026-031**, **Approve and send**.
 
 > "Enterprise terms help, but without counsel's direction the protection is uncertain, so it asks. An employee can't confirm counsel direction; the server only lets an attorney do that, in their own name, and it's recorded."
 
@@ -63,7 +63,7 @@ Screen: the empty chat, "How can I help, Tom?"
 ## If something goes wrong
 
 - **The light stays grey:** the live check runs as you type; click into the text box and type a space.
-- **"Ask a lawyer" doesn't appear:** you're signed in as an attorney. Switch to Tom Becker.
+- **"Ask a lawyer" doesn't appear:** you're signed in as an attorney. Bottom left → **Switch account** → Tom Becker.
 - **Export menu is empty:** export from the AI's reply, not your own message.
 - **Ollama isn't running:** the "Send it to … on this device" option just won't show. Nothing else changes.
 

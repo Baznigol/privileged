@@ -313,7 +313,7 @@ def test_only_an_attorney_can_change_ai_settings_and_keys_are_never_returned(tmp
         assert put("/api/settings/ai/key", {"provider": "anthropic", "key": "hello"}).status_code == 400
         assert put("/api/settings/ai/key", {"provider": "openai", "key": claude}).status_code == 400  # wrong provider
         res = put("/api/settings/ai/key", {"provider": "anthropic", "key": claude}).json()
-        assert res["anthropic"] == {"has_key": True, "hint": "WXYZ"} and res["chat_provider"] == "anthropic"
+        assert res["anthropic"]["has_key"] and res["anthropic"]["hint"] == "WXYZ" and res["chat_provider"] == "anthropic"
         res = put("/api/settings/ai/key", {"provider": "openai", "key": gpt}).json()
         assert res["openai"]["model"] == "gpt-4o-mini" and res["chat_provider"] == "anthropic"  # first key keeps chats
         assert put("/api/settings/ai/key", {"provider": "openai", "key": gpt, "model": "gpt-9"}).status_code == 400
@@ -329,3 +329,39 @@ def test_only_an_attorney_can_change_ai_settings_and_keys_are_never_returned(tmp
         assert res["openai"]["has_key"] is False and res["chat_provider"] == "simulated"
     finally:
         get_settings.cache_clear()
+
+
+def test_model_picker_lists_what_each_key_can_use_and_only_accepts_those(tmp_path, monkeypatch):
+    from app import ai_settings
+    from app.config import get_settings
+
+    monkeypatch.setattr(ai_settings, "ENV_PATH", tmp_path / ".env")
+    monkeypatch.setattr(ai_settings, "_verify_anthropic", lambda key: None)
+    monkeypatch.setattr(ai_settings, "_anthropic_models",
+                        lambda key: [{"id": "claude-opus-5-5", "label": "Claude Opus 5.5"}, {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5"}])
+    monkeypatch.setattr(ai_settings, "_openai_models",
+                        lambda key: ["gpt-5", "gpt-5-mini", "text-embedding-3-large", "gpt-4o-realtime-preview", "whisper-1", "o3"])
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CHAT_PROVIDER", "OPENAI_MODEL", "CHAT_MODEL"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.setenv("GATE_MODE", "rules_only")
+    get_settings.cache_clear()
+    ai_settings._MODEL_CACHE.clear()
+    try:
+        assert client.get("/api/settings/ai/models").json() == {"anthropic": [], "openai": [], "errors": {}}
+        client.put("/api/settings/ai/key", json={"provider": "anthropic", "key": "sk-ant-test-" + "x" * 30}, headers=DANA)
+        client.put("/api/settings/ai/key", json={"provider": "openai", "key": "sk-proj-" + "y" * 30}, headers=DANA)
+        models = client.get("/api/settings/ai/models").json()
+        assert [m["id"] for m in models["anthropic"]] == ["claude-opus-5-5", "claude-haiku-5-5"]
+        assert [m["id"] for m in models["openai"]] == ["o3", "gpt-5-mini", "gpt-5"]  # chat models only
+        # Only attorneys choose, and only a model the key can use.
+        body = {"provider": "openai", "model": "gpt-5"}
+        assert client.put("/api/settings/ai/chat-model", json=body).status_code == 403
+        assert client.put("/api/settings/ai/chat-model", json={"provider": "openai", "model": "whisper-1"}, headers=DANA).status_code == 400
+        res = client.put("/api/settings/ai/chat-model", json=body, headers=DANA).json()
+        assert res["chat_provider"] == "openai" and res["chat_model"] == "gpt-5"
+        res = client.put("/api/settings/ai/chat-model", json={"provider": "anthropic", "model": "claude-haiku-5-5"}, headers=DANA).json()
+        assert res["chat_provider"] == "anthropic" and res["chat_model"] == "claude-haiku-5-5"
+        assert "CHAT_MODEL=claude-haiku-5-5" in (tmp_path / ".env").read_text()
+    finally:
+        get_settings.cache_clear()
+        ai_settings._MODEL_CACHE.clear()

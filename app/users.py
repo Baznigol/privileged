@@ -1,14 +1,23 @@
-"""Who is using the app, and what they may do (D-028).
+"""Who is using the app, and what they may do (D-028, D-038).
 
-DEMO IDENTITY ONLY: the browser says who it is in an X-User header, chosen from the
-fictional roster. A real deployment would use SSO. Permissions are still enforced on
-the server, so the rules themselves are real: only an attorney (current role) may
-confirm counsel direction, release a chat, or decide review items.
+Sign-in: everyone on the roster signs in with their name or email and one shared demo
+password (DEMO_PASSWORD; a real deployment would use SSO). Signing in sets an HttpOnly
+session cookie; the server reads the person from it on every request. Tests run with
+AUTH_MODE=header and say who they are in an X-User header instead.
+Permissions are enforced on the server: only an attorney (current role) may confirm
+counsel direction, release a chat, decide review items, or change the roster and keys.
 """
 
 from __future__ import annotations
 
+import hmac
+import secrets
+from datetime import datetime, timezone
+
 from fastapi import HTTPException, Request
+
+from app.config import get_settings
+from app.db import connect
 
 from app.detector.people import load_roster
 
@@ -27,12 +36,59 @@ def users() -> list[dict]:
     return out
 
 
+SESSION_COOKIE = "privileged_session"
+
+
+def _db():
+    return connect(get_settings().db_path)
+
+
+def find_user(login: str) -> dict | None:
+    """A current roster member by name or email (case-insensitive)."""
+    from app.detector.people import load_roster
+
+    login = login.strip().lower()
+    emails = {p.name: (p.email or "").lower() for p in load_roster().people}
+    return next((u for u in users() if login in (u["name"].lower(), emails.get(u["name"], ""))), None)
+
+
+def sign_in(login: str, password: str) -> tuple[dict, str]:
+    """Check the shared demo password; returns (user, session token)."""
+    user = find_user(login)
+    # Compare in constant time, and give the same answer for a wrong name or a wrong password.
+    ok = hmac.compare_digest(password.encode(), get_settings().demo_password.encode())
+    if user is None or not ok:
+        raise HTTPException(401, "That name or password isn't right.")
+    token = secrets.token_urlsafe(32)
+    _db().execute("INSERT INTO logins (token, name, created_at) VALUES (?, ?, ?)",
+                  (token, user["name"], datetime.now(timezone.utc).isoformat(timespec="seconds")))
+    return user, token
+
+
+def sign_out(token: str | None) -> None:
+    if token:
+        _db().execute("DELETE FROM logins WHERE token = ?", (token,))
+
+
+def user_for_token(token: str | None) -> dict | None:
+    if not token:
+        return None
+    row = _db().execute("SELECT name FROM logins WHERE token = ?", (token,)).fetchone()
+    # Someone who has since left the company is no longer a user, even with a live session.
+    return next((u for u in users() if row and u["name"] == row["name"]), None)
+
+
 def current_user(request: Request) -> dict:
-    name = request.headers.get("X-User", DEFAULT_USER).strip()
-    match = next((u for u in users() if u["name"].lower() == name.lower()), None)
-    if match is None:
-        raise HTTPException(400, f"Unknown user: {name}")
-    return match
+    if get_settings().auth_mode == "header":
+        name = request.headers.get("X-User", DEFAULT_USER).strip()
+        match = next((u for u in users() if u["name"].lower() == name.lower()), None)
+        if match is None:
+            raise HTTPException(400, f"Unknown user: {name}")
+        return match
+    user = user_for_token(request.cookies.get(SESSION_COOKIE))
+    if user is None:
+        raise HTTPException(401, "Sign in first.")
+    return user
 
 
 def require_attorney(user: dict, action: str) -> None:

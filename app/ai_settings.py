@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 
 import anthropic
 import httpx
@@ -43,11 +44,18 @@ def status() -> dict:
 
     s = get_settings()
     return {
-        "anthropic": _hint(s.anthropic_api_key),
+        "anthropic": {**_hint(s.anthropic_api_key), "model": s.chat_model if s.anthropic_api_key else None},
         "openai": {**_hint(s.openai_api_key), "model": s.openai_model if s.openai_api_key else None},
         "ollama": {"url": base_url(), "models": [m["name"] for m in list_models()]},
         "chat_provider": effective_chat_provider(),
+        "chat_model": chat_model(),
     }
+
+
+def chat_model() -> str | None:
+    """The model that answers chats right now, or None when replies are simulated."""
+    s = get_settings()
+    return {"anthropic": s.chat_model, "openai": s.openai_model}.get(effective_chat_provider())
 
 
 def effective_chat_provider() -> str:
@@ -86,6 +94,7 @@ def _reload() -> None:
     llm._client.cache_clear()
     anthropic_provider._client.cache_clear()
     ollama_provider._cache["at"] = 0.0
+    _MODEL_CACHE.clear()
 
 
 def _verify_anthropic(key: str) -> None:
@@ -123,6 +132,69 @@ def _pick_openai_model(available: list[str], wanted: str | None) -> str:
     if not chat:
         raise SettingsError("This key can't use any chat models.")
     return chat[0]
+
+
+# ---- which models each key can use ----
+
+_MODEL_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_MODEL_TTL_S = 300
+# OpenAI lists every model the key can reach; keep the ones that chat.
+_OPENAI_CHAT_PREFIXES = ("gpt-", "chatgpt-", "o1", "o3", "o4")
+_OPENAI_NOT_CHAT = ("audio", "realtime", "tts", "transcribe", "image", "embedding", "search", "moderation", "instruct")
+
+
+def _anthropic_models(key: str) -> list[dict]:
+    """The Claude models this key can use (Models API; content-free)."""
+    try:
+        page = anthropic.Anthropic(api_key=key, max_retries=0, timeout=10).models.list(limit=100)
+    except anthropic.AuthenticationError:
+        raise SettingsError("Anthropic didn't accept the saved key.")
+    except anthropic.APIError:
+        raise SettingsError("Couldn't reach Anthropic to list models.")
+    return [{"id": m.id, "label": getattr(m, "display_name", None) or m.id} for m in page.data]
+
+
+def _openai_chat_models(key: str) -> list[dict]:
+    ids = [m for m in _openai_models(key)
+           if m.startswith(_OPENAI_CHAT_PREFIXES) and not any(x in m for x in _OPENAI_NOT_CHAT)]
+    return [{"id": m, "label": m} for m in sorted(ids, reverse=True)]
+
+
+def available_models(provider: str, *, refresh: bool = False) -> list[dict]:
+    """[{id, label}] for a provider with a saved key, cached for five minutes. [] without a key."""
+    s = get_settings()
+    key = {"anthropic": s.anthropic_api_key, "openai": s.openai_api_key}.get(provider)
+    if not key:
+        return []
+    hit = _MODEL_CACHE.get(provider)
+    if hit and not refresh and time.monotonic() - hit[0] < _MODEL_TTL_S:
+        return hit[1]
+    models = _anthropic_models(key) if provider == "anthropic" else _openai_chat_models(key)
+    _MODEL_CACHE[provider] = (time.monotonic(), models)
+    return models
+
+
+def models_by_provider(*, refresh: bool = False) -> dict:
+    """Models for every provider with a key; a provider that can't be reached reports an error instead."""
+    out: dict = {"anthropic": [], "openai": [], "errors": {}}
+    for provider in PROVIDERS:
+        try:
+            out[provider] = available_models(provider, refresh=refresh)
+        except SettingsError as exc:
+            out["errors"][provider] = str(exc)
+    return out
+
+
+def set_chat_model(provider: str, model: str) -> dict:
+    """Choose the model that answers chats. It must be one this key can use."""
+    if provider not in PROVIDERS:
+        raise SettingsError(f"Unknown provider: {provider}")
+    if not available_models(provider):
+        raise SettingsError("Add a key for that provider first.")
+    if model not in {m["id"] for m in available_models(provider)}:
+        raise SettingsError(f"{model} isn't available to this key.")
+    _write_env({"CHAT_PROVIDER": provider, ("CHAT_MODEL" if provider == "anthropic" else "OPENAI_MODEL"): model})
+    return status()
 
 
 def save_key(provider: str, key: str, *, model: str | None = None, check: bool = True) -> dict:

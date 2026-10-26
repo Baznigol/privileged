@@ -30,6 +30,8 @@ def _load_dotenv(path: Path) -> None:
 class Settings:
     anthropic_api_key: str
     openai_api_key: str
+    auth_mode: str          # "password" (the app) | "header" (tests: X-User)
+    demo_password: str
     openai_model: str
     chat_provider: str
     chat_model: str
@@ -56,6 +58,8 @@ def get_settings() -> Settings:
     return Settings(
         anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
         openai_api_key=os.environ.get("OPENAI_API_KEY", ""),
+        auth_mode=os.environ.get("AUTH_MODE", "password"),
+        demo_password=os.environ.get("DEMO_PASSWORD", "privileged"),
         openai_model=os.environ.get("OPENAI_MODEL", "gpt-5-mini"),
         chat_provider=os.environ.get("CHAT_PROVIDER", "anthropic"),
         chat_model=os.environ.get("CHAT_MODEL", "claude-sonnet-5-5"),

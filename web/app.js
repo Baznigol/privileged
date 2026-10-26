@@ -37,10 +37,14 @@ const isAttorney = () => state.user?.role === "attorney";
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...(state.user ? { "X-User": state.user.name } : {}) },
+    headers: { "Content-Type": "application/json" },
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
+  if (res.status === 401 && !path.startsWith("/api/login") && !path.startsWith("/api/me")) {
+    signedOut();
+    throw new Error("Sign in to continue.");
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch (_) { /* not JSON */ }
@@ -749,10 +753,10 @@ function renderAudit() {
 }
 
 function showView(id) {
-  for (const v of ["chat-view", "audit-view", "scenarios-view", "tour-view", "chats-view", "reviews-view"]) $("#" + v).hidden = v !== id;
+  for (const v of ["chat-view", "audit-view", "scenarios-view", "tour-view", "chats-view", "reviews-view", "people-view"]) $("#" + v).hidden = v !== id;
   // The header names the page; chat-only items (the taint badge) show only in chat.
   // List pages carry their own serif title, so the bar stays empty there (as in Harvey).
-  const titles = { "audit-view": "", "scenarios-view": "", "tour-view": "Guided tour", "chats-view": "", "reviews-view": "" };
+  const titles = { "audit-view": "", "scenarios-view": "", "tour-view": "Guided tour", "chats-view": "", "reviews-view": "", "people-view": "" };
   $("#topbar-title").textContent = id in titles ? titles[id] : (state.session && state.session.title !== "New chat" ? state.session.title : "Privileged");
   $("#taint-badge").hidden = id !== "chat-view";
   $("#toggle-panel").hidden = id !== "chat-view";
@@ -873,9 +877,17 @@ function wire() {
   $("#open-reviews").addEventListener("click", showReviews);
   $("#gate-chip").addEventListener("click", openKeyModal);
   $("#open-key").addEventListener("click", () => { closeMenus(); openKeyModal(); });
+  $("#open-people").addEventListener("click", () => { closeMenus(); showPeople(); });
+  $("#open-add-person").addEventListener("click", openAddPerson);
+  $("#people-add").addEventListener("click", openAddPerson);
+  $("#people-search").addEventListener("input", renderPeople);
+  $("#person-form").addEventListener("submit", submitPerson);
+  $("#person-cancel").addEventListener("click", () => $("#person-modal").close());
+  $("#close-person").addEventListener("click", () => $("#person-modal").close());
+  $("#switch-account").addEventListener("click", () => { closeMenus(); signOut(); });
+  $("#sign-out").addEventListener("click", () => { closeMenus(); signOut(); });
+  $("#signin-form").addEventListener("submit", submitSignIn);
   $("#close-key").addEventListener("click", () => $("#key-modal").close());
-  $("#chat-provider").addEventListener("change", (e) =>
-    updateAi("PUT", "/api/settings/ai/chat-provider", { provider: e.target.value }, "Chat replies updated.").catch((err) => toast(err.message, "bad")));
   $("#open-scenarios").addEventListener("click", showScenarios);
   $("#open-tour").addEventListener("click", () => showTour(0));
   $("#see-all-chats").addEventListener("click", showAllChats);
@@ -968,11 +980,15 @@ async function init() {
   $("#sidebar").addEventListener("click", (e) => { if (e.target.closest(".nav-item, .session-item")) closeSidebarOnNarrow(); });
   $("#scrim").addEventListener("click", () => $("#app").classList.add("sidebar-closed"));
   wire();
-  const [config, destinations] = await Promise.all([api("/api/config"), api("/api/destinations")]);
-  state.config = config;
-  state.destinations = destinations;
+  let user = null;
+  try { user = await api("/api/me"); } catch (_) { /* not signed in */ }
+  if (user) await afterSignIn(user);
+  else await signedOut();
+}
+
+async function finishInit() {
+  const config = state.config;
   renderGateChip();
-  setUser(loadUserName(), { quiet: true });
   renderDestinationPicker();
   $("#destination").value = "consumer_sim";
   updateModelLabel();
@@ -988,37 +1004,95 @@ async function init() {
 
 init().catch((e) => toast(`Could not start: ${e.message}`));
 
-// ---------- who is using the app (demo identity) ----------
-
-const USER_KEY = "privileged.user";
-
-function loadUserName() {
-  try { return localStorage.getItem(USER_KEY); } catch (_) { return null; }
-}
+// ---------- who is signed in (D-038) ----------
 
 function initials(name) { return name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase(); }
 
-/** Switch who is using the app. The server checks the role on every request. */
-function setUser(name, { quiet = false } = {}) {
-  const users = state.config.users;
-  state.user = users.find((u) => u.name === name) || users.find((u) => u.name === "Tom Becker") || users[0];
-  try { localStorage.setItem(USER_KEY, state.user.name); } catch (_) { /* private window */ }
-  $("#user-avatar").textContent = initials(state.user.name);
-  $("#user-avatar").dataset.role = state.user.role;
-  $("#user-name").textContent = state.user.name;
-  $("#user-role").textContent = isAttorney() ? "Attorney" : state.user.title;
-  $("#greeting").textContent = `How can I help, ${state.user.name.split(" ")[0]}?`;
-  $("#user-list").replaceChildren(...["attorney", "employee"].map((role) => [
-    el("div", { class: "menu-label" }, role === "attorney" ? "Attorneys" : "Employees"),
-    users.filter((u) => u.role === role).map((u) => el("button", { type: "button", role: "menuitemradio", "aria-checked": String(u.name === state.user.name),
-      on: { click: () => { closeMenus(); setUser(u.name); } } },
-      el("span", { class: "avatar sm", "data-role": u.role }, initials(u.name)),
-      el("span", {}, el("b", {}, u.name), el("small", {}, u.title)))),
-  ]).flat(Infinity));
+/** Show who is signed in. The server decides permissions from the session, never from this. */
+function setUser(user, { quiet = true } = {}) {
+  state.user = user;
+  $("#user-avatar").textContent = initials(user.name);
+  $("#user-avatar").dataset.role = user.role;
+  $("#user-name").textContent = user.name;
+  $("#user-role").textContent = isAttorney() ? "Attorney" : user.title;
+  $("#greeting").textContent = `How can I help, ${user.name.split(" ")[0]}?`;
+  $("#um-who").replaceChildren(el("b", {}, user.name), el("small", {}, isAttorney() ? `${user.title} · Attorney` : user.title));
+  $("#open-add-person").hidden = !isAttorney();
   if (state.verdict) renderDrawer();
   refreshReviewCount();
   if (!$("#reviews-view").hidden) showReviews();
-  if (!quiet) toast(isAttorney() ? `You're ${state.user.name}, an attorney. You can confirm and release.` : `You're ${state.user.name}. A lawyer confirms or releases for you.`, "ok");
+  if (!quiet) toast(`Signed in as ${user.name}.`, "ok");
+}
+
+// Fictional demo accounts, shown on the sign-in screen so a visitor knows where to start.
+const DEMO_ACCOUNTS = [
+  ["Tom Becker", "t.becker@bramblewood.example", "Account Executive · employee"],
+  ["Dana Ruiz", "d.ruiz@bramblewood.example", "Associate General Counsel · attorney"],
+  ["Marcus Okafor", "m.okafor@bramblewood.example", "General Counsel · attorney"],
+];
+let signInWaiter = null;
+
+/** Show the sign-in screen; resolves with the user once they sign in. */
+function showSignIn(prefill = "") {
+  closeMenus();
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  $("#signin").hidden = false;
+  $("#signin-error").hidden = true;
+  $("#signin-password").value = "";
+  $("#signin-login").value = prefill;
+  $("#signin-accounts").replaceChildren(...DEMO_ACCOUNTS.map(([name, email, what]) =>
+    el("button", { type: "button", class: "signin-acct", on: { click: () => { $("#signin-login").value = email; $("#signin-password").focus(); } } },
+      el("span", { class: "avatar sm" }, initials(name)), el("span", {}, el("b", {}, name), el("small", {}, what)))));
+  setTimeout(() => (prefill ? $("#signin-password") : $("#signin-login")).focus(), 0);
+  return new Promise((resolve) => { signInWaiter = resolve; });
+}
+
+async function submitSignIn(e) {
+  e.preventDefault();
+  const btn = e.submitter || $("#signin-form button[type=submit]");
+  btn.disabled = true;
+  try {
+    const user = await api("/api/login", { method: "POST", body: { login: $("#signin-login").value, password: $("#signin-password").value } });
+    $("#signin").hidden = true;
+    $("#signin-password").value = "";
+    const done = signInWaiter; signInWaiter = null;
+    if (done) done(user);
+  } catch (err) {
+    $("#signin-error").textContent = err.message;
+    $("#signin-error").hidden = false;
+    $("#signin-password").select();
+  } finally { btn.disabled = false; }
+}
+
+/** The session ended (or was never there): back to the sign-in screen, then carry on. */
+let signingIn = false;
+async function signedOut(prefill = "") {
+  if (signingIn) return;
+  signingIn = true;
+  const user = await showSignIn(prefill);
+  signingIn = false;
+  await afterSignIn(user);
+}
+
+async function signOut({ switchTo = "" } = {}) {
+  try { await api("/api/logout", { method: "POST" }); } catch (_) { /* already signed out */ }
+  state.user = null;
+  await signedOut(switchTo);
+}
+
+/** Load what depends on who you are, after signing in (first time or a switch). */
+async function afterSignIn(user) {
+  const first = !state.config;
+  if (first) {
+    const [config, destinations] = await Promise.all([api("/api/config"), api("/api/destinations")]);
+    state.config = config;
+    state.destinations = destinations;
+  } else {
+    state.config = await api("/api/config");  // the roster may have changed
+  }
+  setUser(user, { quiet: first });
+  if (first) await finishInit();
+  else { renderGateChip(); await refreshSessions(); if (!$("#people-view").hidden) showPeople(); }
 }
 
 function matterSelect(id) {
@@ -1141,6 +1215,93 @@ function renderReviews() {
         : emptyState("bell", "No requests yet", "Requests to review a message or release a chat appear here."));
 }
 
+// ---------- people (D-037) ----------
+
+const PERSON_KINDS = [
+  ["attorney", "Attorney", "In-house lawyer. Can confirm counsel direction and release chats; their advice is privileged."],
+  ["outside_counsel", "Outside counsel", "A lawyer at an outside firm. Their firm's email domain counts as counsel."],
+  ["legal_staff", "Legal staff", "Paralegals and others working under counsel's direction. Counted as counsel's agents, but can't confirm or release."],
+  ["business", "Employee", "Everyone else. A legal-sounding title doesn't make someone counsel."],
+];
+const KIND_LABEL = Object.fromEntries(PERSON_KINDS.map(([k, label]) => [k, label]));
+let peopleTab = "all";
+let peopleList = [];
+
+async function showPeople() {
+  peopleList = await api("/api/people");
+  $("#people-add").hidden = !isAttorney();
+  $("#people-search").value = "";
+  showView("people-view");
+  renderPeople();
+}
+
+function renderPeople() {
+  hvTabs($("#people-tabs"), [["all", "All"], ["attorneys", "Attorneys"], ["legal_staff", "Legal staff"], ["business", "Employees"], ["former", "Former"]], peopleTab,
+    (k) => { peopleTab = k; renderPeople(); });
+  const q = $("#people-search").value.trim().toLowerCase();
+  const rows = peopleList.filter((p) => {
+    if (peopleTab === "former") return !p.current;
+    if (!p.current) return false;
+    if (peopleTab === "attorneys") return p.kind === "attorney" || p.kind === "outside_counsel";
+    return peopleTab === "all" || p.kind === peopleTab;
+  }).filter((p) => !q || `${p.name} ${p.email || ""} ${p.title} ${p.firm || ""}`.toLowerCase().includes(q));
+  const date = (iso) => (iso ? new Date(`${iso}T12:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—");
+  hvTable($("#people-table"), [{ label: "Name" }, { label: "Role" }, { label: "Title", cls: "hide-md" }, { label: peopleTab === "former" ? "Left" : "Since", cls: "nowrap" }],
+    rows.map((p) => ({
+      cells: [el("span", { class: "hv-name" }, el("span", { class: "avatar sm", "data-role": p.kind === "attorney" || p.kind === "outside_counsel" ? "attorney" : "" }, initials(p.name)),
+          el("span", { class: "hv-name-text" }, el("b", {}, p.name), p.email ? el("small", {}, p.email) : null)),
+        KIND_LABEL[p.kind] + (p.firm ? ` · ${p.firm}` : ""), p.title, date(peopleTab === "former" ? p.left : p.since)],
+      menu: isAttorney() && p.current && p.name !== state.user.name ? [["Mark as left", () => markLeft(p), "danger"]] : null,
+    })), q ? emptyState("search", "No one matches", "Try a different search.") : emptyState("chat", "No one here", "People you add appear here."));
+}
+
+async function markLeft(p) {
+  if (!(await confirmDialog({ title: `Mark ${p.name} as having left?`, body: "They can no longer sign in. Messages from before today are still judged by the role they held then.", ok: "Mark as left" }))) return;
+  try {
+    await api("/api/people/leave", { method: "POST", body: { name: p.name } });
+    toast(`${p.name} is marked as having left.`, "ok");
+    state.config = await api("/api/config");
+    showPeople();
+  } catch (err) { toast(err.message, "bad"); }
+}
+
+let personKind = "attorney";
+function renderPersonKinds() {
+  $("#person-kind").replaceChildren(...PERSON_KINDS.map(([k, label]) => el("button", { type: "button", role: "radio", "aria-checked": String(k === personKind),
+    class: "role-opt", on: { click: () => { personKind = k; renderPersonKinds(); } } }, label)));
+  $("#person-kind-hint").textContent = PERSON_KINDS.find(([k]) => k === personKind)[2];
+  $("#person-firm-row").hidden = personKind !== "outside_counsel";
+}
+
+function openAddPerson() {
+  closeMenus();
+  if (!isAttorney()) { toast("Only an attorney can add people.", "bad"); return; }
+  personKind = "attorney";
+  $("#person-form").reset();
+  const now = new Date();  // the local date, not UTC (which can already be tomorrow)
+  $("#person-start").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  $("#person-error").hidden = true;
+  renderPersonKinds();
+  openModal($("#person-modal"));
+  setTimeout(() => $("#person-name").focus(), 0);
+}
+
+async function submitPerson(e) {
+  e.preventDefault();
+  const body = { kind: personKind, name: $("#person-name").value, title: $("#person-title-input").value,
+    email: $("#person-email").value || null, firm: $("#person-firm").value || null, start: $("#person-start").value || null };
+  try {
+    const p = await api("/api/people", { method: "POST", body });
+    $("#person-modal").close();
+    toast(`${p.name} added as ${KIND_LABEL[p.kind].toLowerCase()}.`, "ok");
+    state.config = await api("/api/config");
+    if (!$("#people-view").hidden) showPeople();
+  } catch (err) {
+    $("#person-error").textContent = err.message;
+    $("#person-error").hidden = false;
+  }
+}
+
 // ---------- light and dark mode ----------
 
 const THEME_KEY = "privileged.theme";
@@ -1190,10 +1351,10 @@ function toggleTheme(e) {
 
 const PROVIDERS = [
   { id: "anthropic", name: "Claude", by: "Anthropic", does: "Reads each message with the rules, and can answer chats.", placeholder: "sk-ant-…" },
-  { id: "openai", name: "ChatGPT", by: "OpenAI", does: "Can answer chats. It is never used for the privilege check.", placeholder: "sk-…", model: true },
+  { id: "openai", name: "ChatGPT", by: "OpenAI", does: "Can answer chats. It is never used for the privilege check.", placeholder: "sk-…" },
   { id: "ollama", name: "Ollama", by: "On this computer", does: "Models on this computer appear in the picker. Nothing leaves your machine." },
 ];
-const ai = { open: null };  // which provider row is expanded
+const ai = { open: null, models: null, openMenu: null };  // which provider row is expanded; models each key can use
 
 function renderGateChip() {
   const s = state.config.ai;
@@ -1224,9 +1385,21 @@ function providerRow(p) {
       el("span", { class: `key-dot${st.on ? " on" : ""}` }),
       el("div", { class: "provider-name" }, el("b", {}, p.name), el("span", {}, p.by)),
       el("span", { class: "provider-state" }, st.text),
-      can ? el("button", { class: "btn sm", type: "button", on: { click: () => { ai.open = open ? null : p.id; renderProviders(); } } },
-        open ? "Close" : p.id === "ollama" ? "Settings" : st.on ? "Change" : "Add key") : null));
+      el("button", { class: "btn sm", type: "button", on: { click: () => { ai.open = open ? null : p.id; renderProviders(); } } },
+        open ? "Close" : p.id === "ollama" ? "Settings" : st.on ? "Change" : "Add key")));
   if (!open) return row;
+
+  // Only attorneys may change keys (D-029, enforced on the server). Say so, and offer the switch.
+  if (!can) {
+    const attorney = state.config.users.find((u) => u.role === "attorney");
+    row.append(el("div", { class: "provider-body" },
+      el("p", { class: "provider-does" }, p.does),
+      el("p", { class: "provider-does" }, `Only an attorney can add or change ${p.id === "ollama" ? "this setting" : "API keys"}. You're signed in as ${state.user.name}.`),
+      attorney ? el("div", { class: "provider-actions" }, el("span", { class: "grow" }),
+        el("button", { class: "btn primary sm", type: "button", on: { click: () => signOut({ switchTo: attorney.name }) } },
+          `Sign in as ${attorney.name}`)) : null));
+    return row;
+  }
 
   const error = el("p", { class: "error", hidden: true });
   const fail = (e) => { error.textContent = e.message; error.hidden = false; };
@@ -1242,9 +1415,15 @@ function providerRow(p) {
     body.addEventListener("submit", (e) => { e.preventDefault(); updateAi("PUT", "/api/settings/ai/ollama", { url: url.value }, "Ollama checked.").catch(fail); });
   } else {
     const key = el("input", { type: "password", placeholder: p.placeholder, spellcheck: "false", autocomplete: "off", "aria-label": `${p.name} API key` });
-    const model = p.model ? el("input", { placeholder: "Chosen automatically", spellcheck: "false", value: state.config.ai[p.id].model || "", "aria-label": "Model" }) : null;
-    const save = el("button", { class: "btn primary sm", type: "submit" }, "Check and save");
-    body.append(el("div", { class: "field-col" }, el("label", {}, "API key"), key, model ? [el("label", {}, "Model (optional)"), model] : null),
+    const k = state.config.ai[p.id];
+    const save = el("button", { class: "btn primary sm", type: "submit" }, k.has_key ? "Check and replace" : "Check and save");
+    // Models come from the key itself, so the menu appears once a key is saved.
+    const models = k.has_key
+      ? el("div", { class: "field-col" }, el("label", {}, "Model"),
+          modelMenu({ key: `row-${p.id}`, groups: [[p.id, p.name]], current: k.model ? { provider: p.id, id: k.model } : null, onChoose: useModel }),
+          el("small", { class: "field-hint" }, "Choosing a model also uses it for chat replies."))
+      : el("p", { class: "provider-models" }, "Once the key is checked, you'll choose from the models it can use.");
+    body.append(models, el("div", { class: "field-col" }, el("label", {}, k.has_key ? "Replace key" : "API key"), key),
       error,
       el("div", { class: "provider-actions" },
         state.config.ai[p.id].has_key ? el("button", { class: "btn ghost sm", type: "button", on: { click: () =>
@@ -1255,12 +1434,12 @@ function providerRow(p) {
       if (!key.value.trim()) return;
       save.disabled = true; save.textContent = "Checking…"; error.hidden = true;
       try {
-        await updateAi("PUT", "/api/settings/ai/key", { provider: p.id, key: key.value, model: model?.value.trim() || null }, `${p.name} is set up.`);
-        ai.open = null; renderProviders();
+        await updateAi("PUT", "/api/settings/ai/key", { provider: p.id, key: key.value }, `${p.name} is set up. Choose a model.`);
+        ai.open = p.id; ai.openMenu = `row-${p.id}`; renderProviders();  // straight to the model menu
       } catch (err) { fail(err); save.disabled = false; save.textContent = "Check and save"; }
       key.value = "";
     });
-    setTimeout(() => key.focus(), 0);
+    if (!k.has_key) setTimeout(() => key.focus(), 0);
   }
   row.append(body);
   return row;
@@ -1269,16 +1448,10 @@ function providerRow(p) {
 function renderProviders() {
   const s = state.config.ai;
   $("#providers").replaceChildren(...PROVIDERS.map(providerRow));
-  const select = $("#chat-provider");
-  select.replaceChildren(
-    el("option", { value: "anthropic", disabled: !s.anthropic.has_key }, "Claude"),
-    el("option", { value: "openai", disabled: !s.openai.has_key }, "ChatGPT"),
-    el("option", { value: "simulated" }, "Simulated (no model)"));
-  select.value = s.chat_provider;
-  select.disabled = !isAttorney();
+  renderModelPicker();
   $("#key-note").replaceChildren(...(isAttorney()
     ? ["Keys are stored only in this computer's ", el("code", {}, ".env"), " file and are never shown again. Ollama models are in the destination picker under “On this device.”"]
-    : ["Only an attorney can change these settings. Switch person at the bottom left."]));
+    : ["Only an attorney can change these settings."]));
 }
 
 async function updateAi(method, path, body, done) {
@@ -1290,14 +1463,104 @@ async function updateAi(method, path, body, done) {
   renderDestinationPicker();
   updateModelLabel();
   renderProviders();
+  if ($("#key-modal").open && /key|ollama/.test(path)) loadModels(true);
   liveEvaluate(true);
   toast(done, "ok");
+}
+
+const modelLabel = (provider, id) => ai.models?.[provider]?.find((m) => m.id === id)?.label || id;
+
+/** A model menu (styled, not a native select). groups: [[provider, heading]]. The current choice
+ *  carries a check. `key` names the menu so it stays open when the model list arrives. */
+function modelMenu({ key, groups, current, withSimulated = false, disabled = false, placeholder = "Choose a model", onChoose }) {
+  const wrap = el("div", { class: "model-pick" });
+  const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); if (ai.openMenu === key) ai.openMenu = null; };
+  const pick = (provider, id) => { close(); onChoose(provider, id); };
+  const item = (label, selected, onPick) => el("button", {
+    type: "button", role: "menuitemradio", "aria-checked": String(selected), class: `mp-item${selected ? " on" : ""}`, on: { click: onPick } },
+    el("span", {}, label), selected ? svgIcon('<path d="m5 12 5 5 9-10"/>') : null);
+  const sections = groups.map(([p, name]) => {
+    const list = ai.models?.[p];
+    const err = ai.models?.errors?.[p];
+    const rows = ai.models === null ? [el("p", { class: "mp-note" }, "Loading models…")]
+      : err ? [el("p", { class: "mp-note" }, err)]
+      : !list?.length ? [el("p", { class: "mp-note" }, "No chat models on this key")]
+      : list.map((m) => item(m.label, current?.provider === p && current.id === m.id, () => pick(p, m.id)));
+    return [groups.length > 1 || withSimulated ? el("div", { class: "mp-label" }, name) : null, rows];
+  });
+  const menu = el("div", { class: "menu mp-menu", role: "menu", hidden: true }, sections,
+    withSimulated ? [el("div", { class: "menu-sep" }), item("Simulated replies", !current, () => pick(null, null))] : null);
+  const btn = el("button", { class: "mp-btn", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", disabled,
+    on: { click: (e) => { e.stopPropagation(); if (menu.hidden) open(); else close(); } } },
+    el("span", {}, current ? modelLabel(current.provider, current.id) : withSimulated ? "Simulated replies" : placeholder),
+    svgIcon('<path d="m6 9 6 6 6-6"/>'));
+  const open = () => {
+    document.querySelectorAll(".mp-menu").forEach((m) => { m.hidden = true; });
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    ai.openMenu = key;
+    // Place against the window so the dialog's edge never clips it; open upward if there's no room below.
+    const r = btn.getBoundingClientRect();
+    const width = Math.max(240, r.width);
+    menu.style.width = `${width}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.right - width, innerWidth - width - 8))}px`;
+    const below = innerHeight - r.bottom - 12;
+    if (below >= Math.min(menu.scrollHeight, 320) || below >= r.top) { menu.style.top = `${r.bottom + 6}px`; menu.style.bottom = ""; menu.style.maxHeight = `${Math.min(320, below)}px`; }
+    else { menu.style.bottom = `${innerHeight - r.top + 6}px`; menu.style.top = ""; menu.style.maxHeight = `${Math.min(320, r.top - 12)}px`; }
+    menu.querySelector(".mp-item.on, .mp-item")?.focus();
+  };
+  wrap.append(btn, menu);
+  if (ai.openMenu === key && !disabled) setTimeout(() => { if (wrap.isConnected) open(); }, 0);
+  return wrap;
+}
+
+/** Use a model for chats (and say so). provider null = simulated replies. */
+async function useModel(provider, id) {
+  try {
+    if (!provider) await updateAi("PUT", "/api/settings/ai/chat-provider", { provider: "simulated" }, "Chat replies are simulated.");
+    else await updateAi("PUT", "/api/settings/ai/chat-model", { provider, model: id }, `Chats now answered by ${modelLabel(provider, id)}.`);
+  } catch (err) { toast(err.message, "bad"); }
+}
+
+/** "Chat replies come from": every model the saved keys can use, grouped by provider. */
+function renderModelPicker() {
+  const s = state.config.ai;
+  const groups = [["anthropic", "Claude"], ["openai", "ChatGPT"]].filter(([p]) => s[p].has_key);
+  if (!groups.length) {
+    $("#chat-provider").replaceChildren(el("span", { class: "mp-static" }, "Simulated replies", el("small", {}, "Add a key above to choose a model")));
+    return;
+  }
+  $("#chat-provider").replaceChildren(modelMenu({
+    key: "chat", groups, withSimulated: true, disabled: !isAttorney(),
+    current: s.chat_provider === "simulated" ? null : { provider: s.chat_provider, id: s.chat_model },
+    onChoose: useModel,
+  }));
+}
+
+// Close the model menu on any outside click or Escape.
+function closeModelMenus() {
+  document.querySelectorAll(".mp-menu").forEach((m) => { m.hidden = true; });
+  document.querySelectorAll(".mp-btn").forEach((b) => b.setAttribute("aria-expanded", "false"));
+  ai.openMenu = null;
+}
+document.addEventListener("click", (e) => { if (!e.target.closest(".model-pick")) closeModelMenus(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModelMenus(); });
+
+async function loadModels(refresh = false) {
+  const s = state.config.ai;
+  if (!s.anthropic.has_key && !s.openai.has_key) { ai.models = { anthropic: [], openai: [], errors: {} }; return; }
+  ai.models = null;
+  renderModelPicker();
+  try { ai.models = await api(`/api/settings/ai/models${refresh ? "?refresh=true" : ""}`); }
+  catch (e) { ai.models = { anthropic: [], openai: [], errors: { anthropic: e.message, openai: e.message } }; }
+  if ($("#key-modal").open) renderModelPicker();
 }
 
 function openKeyModal() {
   ai.open = null;
   renderProviders();
   openModal($("#key-modal"));
+  loadModels();
 }
 
 // ---------- guided tour: its own page, one idea per step ----------
@@ -1382,15 +1645,15 @@ const TOUR_STEPS = [
     demo: async () => {
       const v = await tourEvaluate(EXAMPLES[0].text, "consumer_sim");
       const q = (rule) => [...new Set(v.evidence_spans.filter((sp) => sp.rule_id === rule).map((sp) => sp.text.trim()))].slice(0, 3);
-      const row = (yes, question, answer, quotes) => el("li", { class: yes ? "yes" : "" },
-        el("span", { class: "chk", "aria-hidden": "true" }),
-        el("div", {}, el("b", {}, question), el("span", {}, answer, quotes && quotes.length ? [": ", quotes.map((x, i) => [i ? ", " : "", el("q", {}, x)])] : null)));
+      const row = (answer, question, detail, quotes) => el("li", {},
+        el("div", { class: "ck-q" }, el("b", {}, question), el("span", { class: "ck-ans" }, answer)),
+        el("p", { class: "ck-detail" }, detail, quotes && quotes.length ? [detail ? ": " : "", quotes.map((x, i) => [i ? ", " : "", el("q", {}, x)])] : null));
       return el("div", { class: "demo-stack" },
         el("ul", { class: "checklist" },
-          row(true, "Is a lawyer involved?", "Yes, the Associate General Counsel wrote it", q("AC-01")),
-          row(true, "Is it legal advice?", "Yes", q("AC-03")),
-          row(true, "Was it kept confidential?", "Yes: internal, and marked", q("MK-01").slice(0, 1))),
-        el("div", { class: "result-line" }, "Result", el("span", { class: "pill red" }, "Likely privileged")));
+          row("Yes", "Is a lawyer involved?", "The Associate General Counsel wrote it", q("AC-01")),
+          row("Yes", "Is it legal advice?", "It weighs a risk and recommends a position", q("AC-03")),
+          row("Yes", "Was it kept confidential?", "Sent internally, and marked", q("MK-01").slice(0, 1))),
+        el("div", { class: "result-line" }, el("span", {}, "Result"), el("span", { class: "lt red" }, el("i", { "aria-hidden": "true" }), "Likely privileged")));
     },
   },
   {
@@ -1406,7 +1669,7 @@ const TOUR_STEPS = [
       return el("div", { class: "demo-stack" },
         el("div", { class: "doc-label" }, "Counsel's email, sent to each tool"),
         el("div", { class: "dest-table" }, shown.map((r) => el("div", { class: "dest-row" },
-          el("div", {}, el("b", {}, r.label), el("span", {}, TIER_PLAIN[r.tier])), pill(r.light)))));
+          el("div", {}, el("b", {}, r.label), el("span", {}, TIER_PLAIN[r.tier])), lightCell(r.light)))));
     },
   },
   {
@@ -1422,7 +1685,7 @@ const TOUR_STEPS = [
     ],
     demo: async () => el("div", { class: "demo-stack" },
       el("div", { class: "mock-review" },
-        el("div", { class: "mock-head" }, pill("yellow"), el("b", {}, "Enterprise AI, no counsel direction")),
+        el("div", { class: "mock-head" }, lightCell("yellow"), el("b", {}, "Enterprise AI, no counsel direction")),
         el("div", { class: "mock-opt best" }, el("b", {}, "Confirm counsel direction"), el("span", {}, "Dana Ruiz · BW-COM-2026-031")),
         el("div", { class: "mock-opt" }, el("b", {}, "Send anyway"), el("span", {}, "Reason: it only contains facts")),
         el("div", { class: "mock-opt" }, el("b", {}, "Remove the privileged parts"), el("span", {}, "Checked again before sending"))),
@@ -1440,8 +1703,8 @@ const TOUR_STEPS = [
       const alone = await tourEvaluate(summary, "team_shared_space");
       return el("div", { class: "demo-stack" }, docCard(summary, { title: "An AI summary of counsel's email" }),
         el("div", { class: "dest-table" },
-          el("div", { class: "dest-row" }, el("div", {}, el("b", {}, "Judged on its words alone"), el("span", {}, "No lawyer, no advice language")), pill(alone.light)),
-          el("div", { class: "dest-row" }, el("div", {}, el("b", {}, "Judged with where it came from"), el("span", {}, "Derived from counsel's advice → shared space")), pill("red"))));
+          el("div", { class: "dest-row" }, el("div", {}, el("b", {}, "Judged on its words alone"), el("span", {}, "No lawyer, no advice language")), lightCell(alone.light)),
+          el("div", { class: "dest-row" }, el("div", {}, el("b", {}, "Judged with where it came from"), el("span", {}, "Derived from counsel's advice → shared space")), lightCell("red"))));
     },
   },
   {
@@ -1456,7 +1719,7 @@ const TOUR_STEPS = [
         el("div", { class: "ml-row head" }, el("span", {}, "Outcome"), el("span", {}, "What happened"), el("span", {}, "Fingerprint")),
         [["red", "Consumer chatbot", "Blocked before sending", "9f2c41a7"], ["green", "Counsel workspace", "Sent", "9f2c41a7"],
          ["yellow", "Enterprise AI", "Sent after D. Ruiz confirmed", "c03b88e1"], ["red", "Team space", "Export blocked", "41de0a9c"]]
-          .map(([l, d, act, h]) => el("div", { class: "ml-row" }, pill(l), el("div", { class: "ml-what" }, el("b", {}, d), el("span", {}, act)), el("code", {}, h)))),
+          .map(([l, d, act, h]) => el("div", { class: "ml-row" }, lightCell(l), el("div", { class: "ml-what" }, el("b", {}, d), el("span", {}, act)), el("code", {}, h)))),
       el("p", { class: "demo-note" }, "Illustration. The live log is under Privilege log.")),
   },
 ];
@@ -1590,7 +1853,7 @@ async function tryScenario(id) {
     ? `Export the AI's last reply to ${destById(data.export_target).label}.`
     : data.attestation ? `Press Send, then confirm counsel direction as ${data.attestation.attorney}.` : "Press Send to see what the gate does.";
   const switchBtn = needsSwitch
-    ? el("button", { class: "btn sm", on: { click: (e) => { setUser(data.attestation.attorney); e.target.remove(); } } }, `Act as ${data.attestation.attorney}`)
+    ? el("button", { class: "btn sm", on: { click: (e) => { e.target.remove(); signOut({ switchTo: data.attestation.attorney }); } } }, `Sign in as ${data.attestation.attorney}`)
     : null;
   const banner = $("#case-banner");
   const expected = LABELS[data.attestation ? data.expected_light_after : data.expected_light];

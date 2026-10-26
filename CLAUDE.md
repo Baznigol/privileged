@@ -343,7 +343,8 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 
 ## Roles and settings (D-028, D-029)
 
-- **Roles:** attorney (current roster role `attorney`) vs. employee. Demo identity via the `X-User` header, picked at the bottom left; the server enforces every rule. Only an attorney confirms counsel direction or releases a chat, in their own name. Employees use **Ask a lawyer**; requests land on the **Reviews** page (`/api/reviews`, `/api/reviews/{id}/decide`). Employee overrides on Yellow are queued for review afterwards.
+- **Roles and sign-in (D-038):** attorney (current roster role `attorney`) vs. employee. Everyone signs in with name or email and one shared demo password (`DEMO_PASSWORD`); an HttpOnly session cookie identifies them and every API call needs it (tests use `AUTH_MODE=header` with `X-User`). The server enforces every rule. Only an attorney confirms counsel direction or releases a chat, in their own name. Employees use **Ask a lawyer**; requests land on the **Reviews** page (`/api/reviews`, `/api/reviews/{id}/decide`). Employee overrides on Yellow are queued for review afterwards.
+- **People (D-037):** attorneys add people (attorney, outside counsel, legal staff, employee) and mark departures from the bottom-left menu; additions live in git-ignored `config/roster_local.yaml`, merged into the roster, and count in the privilege check at once.
 - **AI models dialog:** Claude, ChatGPT (OpenAI) and Ollama. Keys go to `.env` only, never back to the browser. ChatGPT answers chats only; the privilege check uses the rules plus Claude. Attorney-only (`/api/settings/ai/...`).
 
 ## Open decisions (defaults in effect until Richard says otherwise)
