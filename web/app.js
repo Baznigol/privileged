@@ -138,18 +138,25 @@ function showVerdict(verdict, text) {
   renderDrawer();
 }
 
+const SHORT = { green: "Clear", yellow: "Review", red: "Blocked" };
+const ELEMENT_NAMES = { "AC-01": "Counsel involved", "AC-02": "Confidential", "AC-03": "Legal advice", "WP-01": "Work product" };
+
+/** The decision matrix as a small framed grid; this message's cell is tinted and ringed. */
 function matrixWidget(level, tier) {
   const levels = ["none", "possible", "likely"];
   const tiers = ["protected", "partial", "exposed"];
   const m = { none: ["green", "green", "green"], possible: ["green", "yellow", "yellow"], likely: ["green", "yellow", "red"] };
-  return el("table", { class: "matrix", "aria-label": "Decision matrix" },
-    el("tr", {}, el("th", {}, ""), tiers.map((t) => el("th", {}, t))),
-    levels.map((lv) => el("tr", {}, el("th", { class: "rowh" }, lv),
-      tiers.map((t, i) => {
-        const light = m[lv][i];
-        const hit = lv === level && t === tier;
-        return el("td", { class: `${light}${hit ? " hit" : ""}`, title: `${lv} × ${t} → ${LABELS[light]}` }, LABELS[light]);
-      }))));
+  const hitLight = m[level]?.[tiers.indexOf(tier)];
+  return el("div", { class: "matrix-wrap" },
+    el("table", { class: "matrix", "aria-label": "Decision matrix" },
+      el("tr", {}, el("th", { class: "corner" }, "Content"), tiers.map((t) => el("th", { class: t === tier ? "on" : "" }, t))),
+      levels.map((lv) => el("tr", {}, el("th", { class: `rowh${lv === level ? " on" : ""}` }, lv),
+        tiers.map((t, i) => {
+          const light = m[lv][i];
+          const hit = lv === level && t === tier;
+          return el("td", { class: `${light}${hit ? " hit" : ""}` }, el("i", { "aria-hidden": "true" }), SHORT[light]);
+        })))),
+    hitLight ? el("p", { class: "matrix-cap" }, "This message: ", el("b", {}, level), " content at a ", el("b", {}, tier), " destination → ", el("b", { class: hitLight }, LABELS[hitLight]), ".") : null);
 }
 
 async function compareWidget(text, onPick) {
@@ -157,11 +164,12 @@ async function compareWidget(text, onPick) {
   try {
     const rows = await api("/api/compare", { method: "POST", body: { session_id: state.session.id, destination_id: currentDest(), text } });
     for (const r of rows) {
+      const current = r.destination_id === currentDest();
       box.append(el("button", {
-        class: r.destination_id === currentDest() ? "current" : "",
-        title: `Switch to ${r.label}`,
+        class: current ? "current" : "",
+        title: current ? r.label : `Switch to ${r.label}`,
         on: { click: () => onPick(r.destination_id) },
-      }, el("span", { class: "cmp-label" }, r.label, el("span", { class: "cmp-tier" }, r.tier)), pill(r.light)));
+      }, el("span", { class: "cmp-label" }, el("b", {}, r.label), el("small", {}, current ? `${r.tier} · current` : r.tier)), pill(r.light)));
     }
   } catch (e) { box.append(el("span", { class: "muted small" }, "Comparison unavailable.")); }
   return box;
@@ -266,8 +274,9 @@ function renderDrawer() {
   }
   const scores = el("div", {}, el("h3", {}, "Element scores"));
   for (const [k, val] of Object.entries(v.element_scores)) {
-    scores.append(el("div", { class: "score" }, el("code", {}, k),
-      el("div", { class: "bar" }, el("span", { style: `width:${Math.round(val * 100)}%` })), el("span", { class: "muted" }, val.toFixed(2))));
+    scores.append(el("div", { class: "score" },
+      el("span", { class: "score-name" }, el("b", {}, ELEMENT_NAMES[k] || k), el("code", {}, k)),
+      el("div", { class: "bar" }, el("span", { style: `width:${Math.round(val * 100)}%` })), el("span", { class: "score-val" }, val.toFixed(2))));
   }
   tech.append(scores);
   if (state.verdictText && v.evidence_spans.length) {
