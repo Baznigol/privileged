@@ -37,7 +37,7 @@ Screen: the empty chat, "How can I help, Tom?"
 
 1. **New chat**. Destination: **Enterprise AI, no counsel direction**. Paste the same email, Send.
 2. The window **Choose how to proceed** opens (Review needed). As Tom, choose **Ask a lawyer** → Dana Ruiz, note "For the Kestrel call" → **Send to the lawyer**.
-3. Bottom left → click **Dana Ruiz** → enter the demo password `privileged`. Open **Reviews**; the request is waiting. Click it, pick the matter **BW-COM-2026-031**, **Approve and send**.
+3. Bottom left → click **Dana Ruiz** → enter the demo password `page`. Open **Reviews**; the request is waiting. Click it, pick the matter **BW-COM-2026-031**, **Approve and send**.
 
 > "Enterprise terms help, but without counsel's direction the protection is uncertain, so it asks. An employee can't confirm counsel direction; the server only lets an attorney do that, in their own name, and it's recorded."
 

@@ -34,7 +34,7 @@ python -m evals.run_evals --rules-only
 
 ## Signing in
 
-The app opens as **Tom Becker**, an employee, so you can start straight away. To act as someone else (an attorney, say), open the menu at the bottom left, click their name and enter the shared demo password **`privileged`** (set by `DEMO_PASSWORD` in `.env`). **Sign out** returns you to Tom. This is a demo stand-in for company sign-in (SSO); the server still enforces who may do what. Attorneys can add people (bottom-left menu → **Add person**) and mark them as having left; people added in the app are stored in `config/roster_local.yaml`, which is not committed.
+The app opens as **Tom Becker**, an employee, so you can start straight away. To act as someone else (an attorney, say), open the menu at the bottom left, click their name and enter the shared demo password **`page`** (set by `DEMO_PASSWORD` in `.env`). **Sign out** returns you to Tom. This is a demo stand-in for company sign-in (SSO); the server still enforces who may do what. Attorneys can add people (bottom-left menu → **Add person**) and mark them as having left; people added in the app are stored in `config/roster_local.yaml`, which is not committed.
 
 ## Local models
 

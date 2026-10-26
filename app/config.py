@@ -59,7 +59,7 @@ def get_settings() -> Settings:
         anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
         openai_api_key=os.environ.get("OPENAI_API_KEY", ""),
         auth_mode=os.environ.get("AUTH_MODE", "password"),
-        demo_password=os.environ.get("DEMO_PASSWORD", "privileged"),
+        demo_password=os.environ.get("DEMO_PASSWORD", "page"),
         openai_model=os.environ.get("OPENAI_MODEL", "gpt-5-mini"),
         chat_provider=os.environ.get("CHAT_PROVIDER", "anthropic"),
         chat_model=os.environ.get("CHAT_MODEL", "claude-sonnet-5-5"),
