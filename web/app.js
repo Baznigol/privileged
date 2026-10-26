@@ -3,7 +3,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 const LABELS = { green: "Clear", yellow: "Review needed", red: "Blocked", idle: "Waiting", checking: "Checking…" };
-const LEVEL_TEXT = { none: "Session clean", possible: "Session tainted: possibly privileged", likely: "Session tainted: likely privileged" };
+const LEVEL_TEXT = { none: "Nothing privileged", possible: "Possibly privileged chat", likely: "Privileged chat" };
 const PROTECTED_DEST = "counsel_workspace";
 // Button → popover pairs, opened and closed together by wireMenus().
 const MENUS = [["#plus-btn", "#plus-menu"], ["#setup-context", "#setup-menu"], ["#examples-btn", "#examples"], ["#user-btn", "#user-menu"]];
@@ -429,7 +429,8 @@ function messageNode(m) {
     actions.append(el("button", { class: "export-btn", on: { click: (ev) => { ev.stopPropagation(); toggleExportMenu(actions, m.text); } } },
       svgIcon('<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 15v4h14v-4"/>'), "Export"));
     meta.append(actions);
-    if (m.level !== "none") meta.append(el("span", { title: "Derived content inherits the session's taint (TT-01)" }, `· inherits taint: ${m.level}`));
+    if (m.level !== "none") meta.append(el("span", { title: "Written from privileged material in this chat, so it is treated as privileged too (TT-01)" },
+      m.level === "likely" ? "· treated as privileged" : "· possibly privileged"));
   }
   node.append(meta);
   return node;
