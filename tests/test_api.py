@@ -365,3 +365,35 @@ def test_model_picker_lists_what_each_key_can_use_and_only_accepts_those(tmp_pat
     finally:
         get_settings.cache_clear()
         ai_settings._MODEL_CACHE.clear()
+
+
+def test_composer_model_and_effort_reach_the_provider(monkeypatch):
+    from app import ai_settings
+    from app.providers import anthropic_provider
+
+    monkeypatch.setattr(ai_settings, "available_models",
+                        lambda provider, refresh=False: [{"id": "claude-opus-5-5", "label": "Claude Opus 5.5"}] if provider == "anthropic" else [])
+    seen = {}
+
+    def fake_chat(history, text, label, system="", *, model=None, effort=None):
+        seen.update(model=model, effort=effort)
+        return "ok"
+
+    monkeypatch.setattr(anthropic_provider, "chat", fake_chat)
+    sid = _session()
+    body = {"session_id": sid, "destination_id": "counsel_workspace", "text": "Draft a short agenda for Thursday.",
+            "model": {"provider": "anthropic", "id": "claude-opus-5-5"}, "effort": "high"}
+    res = client.post("/api/chat", json=body).json()
+    assert res["sent"] and res["reply"] == "ok" and seen == {"model": "claude-opus-5-5", "effort": "high"}
+    # A model the key can't use is refused before anything is sent.
+    body["model"]["id"] = "claude-imaginary-9"
+    assert client.post("/api/chat", json=body).status_code == 400
+    body.update(model={"provider": "anthropic", "id": "claude-opus-5-5"}, effort="extreme")
+    assert client.post("/api/chat", json=body).status_code == 422
+
+
+def test_openai_reasoning_effort_only_for_reasoning_models():
+    from app.providers.openai_provider import _payload
+
+    assert _payload("gpt-5-mini", [], "high")["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in _payload("gpt-4o-mini", [], "high")

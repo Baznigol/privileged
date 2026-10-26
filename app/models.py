@@ -152,10 +152,19 @@ class EvaluateRequest(BaseModel):
     mode: Literal["live", "send"] = "live"
 
 
+class ModelChoice(BaseModel):
+    """Which model answers this message (the composer's picker). Optional; defaults from settings."""
+
+    provider: Literal["anthropic", "openai"]
+    id: str = Field(min_length=1, max_length=120)
+
+
 class ChatRequest(BaseModel):
     session_id: str
     destination_id: str
     text: str = Field(max_length=50_000)
+    model: ModelChoice | None = None
+    effort: Literal["low", "medium", "high"] | None = None
     attestation: Attestation | None = None
     redaction_applied: bool = False
     override_reason: Literal["not_legal_advice", "facts_only", "already_shared", "counsel_approved"] | None = None

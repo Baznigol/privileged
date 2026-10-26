@@ -57,7 +57,7 @@ Timing: about 20 seconds per beat. If you're short on time, drop beat 4; if they
 
 Pick based on the room. All of these are one or two clicks away.
 
-- **Guided tour** (sidebar → Learn): six steps, each with a live example. Good if someone joins late.
+- **Guided tour** (sidebar → Learn): ten steps, each with a live example and an "In one sentence" line you can read aloud. Click the dots to jump to any step. Good if someone joins late.
 - **Example cases** (sidebar → Learn): 60 scenarios with expected lights. Search, filter by light, preview, **Try it in a chat**. Good for "what about X?" questions: there's probably a case for it (dual-purpose emails, labels on lunch plans, forwarding outside the company, a lawyer who used to be in sales, outside counsel, common-interest agreements, litigation memos).
 - **The side panel** (click the light, or the panel icon top right): the decision in plain English, what you can do, why (quoted words), **Properties** (destination, model, protection, matter, counsel direction), and **Technical details** (element scores, decision matrix, rule IDs, the step-by-step trace).
 - **The badge** (top right, once a chat holds privileged material): **Not protected** / **partly protected** / **protected**, following the destination you've picked.

@@ -572,9 +572,14 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .tour-nav .btn { min-width: 96px; justify-content: center; }
 .tour-nav .btn:disabled { opacity: 0.35; cursor: default; }
 .tour-dots { display: flex; gap: 6px; }
-.tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); transition: background var(--t-pop) var(--ease-out), width var(--t-pop) var(--ease-out); }
-.tour-dots i.past { background: var(--g400); }
-.tour-dots i.on { width: 20px; border-radius: 99px; background: var(--accent); }
+.tour-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-3); cursor: pointer; transition: background var(--t-pop) var(--ease-out), width var(--t-pop) var(--ease-out); }
+.tour-dots button:hover { background: var(--g400); }
+.tour-dots button.past { background: var(--g400); }
+.tour-dots button.on { width: 20px; border-radius: 99px; background: var(--accent); }
+.tour-say { margin: 20px 0 0; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 12px 12px 0; max-width: 52ch; }
+.tour-say span { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--faint); margin-bottom: 4px; }
+.tour-say p { margin: 0 !important; font-size: 15px !important; line-height: 1.5 !important; color: var(--text) !important; }
+.dest-row .stat { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .tour-finish { text-align: center; max-width: 560px; margin: 60px auto 0; animation: reveal 360ms var(--ease-out); }
 .tour-finish h2 { font-size: 34px; margin: 6px 0 12px; }
 .tour-finish p { color: var(--text-2); font-size: 16px; line-height: 1.65; margin: 0 0 24px; }
@@ -742,7 +747,9 @@ button.user-row:hover, button.user-row[aria-expanded="true"] { background: var(-
 .provider-name b { font-weight: 500; font-size: 14.5px; }
 .provider-name span, .provider-state { font-size: 12.5px; color: var(--muted); }
 .provider-state { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46%; }
-.provider-body { padding: 0 14px 14px 32px; display: flex; flex-direction: column; gap: 10px; animation: rise 260ms var(--ease-out) both; }
+/* Fade only, never a transform: any transform (even mid-animation) makes the row the containing
+   block for the fixed-position model menu and pushes the menu out of place. */
+.provider-body { padding: 0 14px 14px 32px; display: flex; flex-direction: column; gap: 10px; animation: fade-in 200ms var(--ease-out); }
 .provider-does, .provider-models { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
 .provider-body input[type="password"] { font-family: var(--mono); letter-spacing: 0.02em; }
 .provider-actions { display: flex; align-items: center; gap: 8px; }
@@ -1301,3 +1308,15 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .sc.on { opacity: 1; filter: none; }
 @media (prefers-reduced-motion: reduce) { .sc { opacity: 1; filter: none; transition: none; } }
 .msg.answering .bubble::after { display: none; }  /* the answer is laid out first, so a trailing dot would sit at the end */
+
+/* Composer model + reasoning picker (D-044): quiet text, like "Opus 5.5 · Medium". */
+.composer-model { position: relative; display: flex; align-items: center; }
+.cm-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 13px; color: var(--text-2); }
+.cm-btn:hover, .cm-btn[aria-expanded="true"] { background: var(--g200); }
+.cm-btn .cm-effort { color: var(--muted); }
+.cm-btn svg { width: 14px; height: 14px; color: var(--faint); }
+.cm-static { font-size: 13px; color: var(--muted); padding: 0 8px; white-space: nowrap; }
+.cm-menu { position: fixed; z-index: 60; }
+.cm-item { display: flex; flex-direction: column; min-width: 0; }
+.cm-item small { font-size: 12px; color: var(--muted); }
+@media (max-width: 760px) { .cm-btn .cm-effort { display: none; } }

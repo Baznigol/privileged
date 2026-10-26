@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privileged: A Runtime Privilege Gate for Generative AI</title>
+<style>
+  @font-face { font-family: "Inter"; font-weight: 400 700; src: url(../../web/fonts/inter-400-700.woff2) format("woff2"); }
+
+  /* Typeset after modern model system cards: one sans face, regular-weight headings, dark-grey
+     body text, quiet tables (hairline rows, light header, rounded frame), captions above. */
+  :root {
+    --ink: #000; --body: rgba(0,0,0,.72); --muted: rgba(0,0,0,.5); --line: rgba(0,0,0,.12); --wash: rgba(0,0,0,.04);
+    --red: #c4320a; --amber: #b25e09; --green: #138a43;
+    --sans: "Inter", -apple-system, "Segoe UI", Arial, sans-serif;
+  }
+  @page {
+    size: Letter; margin: 0.6in 0.78in 0.62in;
+    @bottom-left { content: "Privileged · Technical White Paper"; font-family: "Inter", Arial, sans-serif; font-size: 7pt; color: rgba(0,0,0,.45); vertical-align: top; padding-top: 0.14in; }
+    @bottom-right { content: counter(page); font-family: "Inter", Arial, sans-serif; font-size: 7pt; color: rgba(0,0,0,.45); vertical-align: top; padding-top: 0.14in; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: #f2f2f2; color: var(--body); font: 8.9pt/1.5 var(--sans); letter-spacing: -0.003em; }
+  .page { width: 8.5in; height: 11in; margin: 24px auto; padding: 0.6in 0.78in 0.62in; background: #fff; box-shadow: 0 1px 12px rgba(0,0,0,.08); position: relative; overflow: hidden; }
+  @media print {
+    body { background: #fff; }
+    .page { width: auto; height: auto; margin: 0; padding: 0; box-shadow: none; overflow: visible; break-after: page; }
+    .page:last-child { break-after: auto; }
+    .pagefoot { display: none; }
+  }
+
+  /* Header, like a documentation hub */
+  .hub { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
+  .hub .brand { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 10.5pt; }
+  .hub .brand b { font-weight: 600; letter-spacing: -0.01em; }
+  .hub .brand span { font-weight: 500; }
+  .mark { display: inline-flex; flex-direction: column; gap: 2px; }
+  .mark i { width: 5px; height: 5px; border-radius: 50%; display: block; }
+  .mark i:nth-child(1) { background: var(--red); } .mark i:nth-child(2) { background: var(--amber); } .mark i:nth-child(3) { background: var(--green); }
+  .hub .meta { font-size: 7.8pt; color: var(--muted); }
+
+  .pill { display: inline-flex; align-items: center; gap: 5px; background: var(--ink); color: #fff; font-size: 7.6pt; font-weight: 500; border-radius: 999px; padding: 3px 10px; margin-bottom: 10px; }
+  h1 { font-weight: 400; font-size: 27pt; line-height: 1.08; letter-spacing: -0.03em; color: var(--ink); margin: 0 0 8px; }
+  .byline { font-size: 8.6pt; color: var(--muted); margin: 0 0 18px; }
+  .flag { font-size: 6.6pt; font-weight: 600; letter-spacing: .03em; color: var(--amber); background: #fdf3e2; border-radius: 3px; padding: 1px 5px; vertical-align: 1px; }
+
+  h2 { font-weight: 400; font-size: 16pt; line-height: 1.15; letter-spacing: -0.022em; color: var(--ink); margin: 18px 0 6px; }
+  h3 { font-weight: 400; font-size: 10.6pt; letter-spacing: -0.012em; color: var(--ink); margin: 11px 0 4px; }
+  p { margin: 0 0 7px; }
+  b, strong { font-weight: 600; color: var(--ink); }
+  i { font-style: italic; }
+  .link { color: var(--ink); text-decoration: underline; text-decoration-color: rgba(0,0,0,.35); text-underline-offset: 2px; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 7.8pt; color: var(--ink); }
+  ul.plain { margin: 0 0 6px; padding-left: 15px; } ul.plain li { margin: 2px 0; }
+
+  /* Tables: caption above, rounded frame, light header, hairline rows */
+  .table { margin: 8px 0 10px; }
+  .table .cap { font-size: 8.6pt; color: var(--ink); margin: 0 0 6px; }
+  .frame { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 8pt; line-height: 1.38; color: var(--ink); }
+  th { background: var(--wash); font-weight: 600; text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.n { font-variant-numeric: tabular-nums; }
+  .note { font-size: 7.6pt; color: var(--muted); margin: 5px 0 0; }
+  .lt { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .lt i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .lt.g i { background: var(--green); } .lt.y i { background: var(--amber); } .lt.r i { background: var(--red); }
+
+  /* Quiet boxes */
+  .box { background: #f6f6f6; border-radius: 8px; padding: 9px 12px; margin: 8px 0 10px; color: var(--body); }
+  .box .t { font-size: 7.6pt; font-weight: 600; letter-spacing: .02em; color: var(--ink); margin-bottom: 3px; }
+  .box.mission { background: #fff; border: 1px solid var(--line); }
+  .box.mission p { font-size: 10.6pt; line-height: 1.45; color: var(--ink); letter-spacing: -0.01em; margin: 0; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  /* Figure */
+  .fig { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 6px 0 4px; font-size: 7.4pt; line-height: 1.32; }
+  .flow { display: grid; grid-template-columns: 1fr 14px 2.3fr 14px 1.1fr; align-items: stretch; }
+  .node { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; color: var(--body); }
+  .node b { display: block; font-size: 7.9pt; margin-bottom: 1px; }
+  .arrow { display: grid; place-items: center; color: var(--muted); }
+  .gate { background: #f6f6f6; border-color: transparent; }
+  .gate .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 5px; }
+  .gate .part { background: #fff; border-radius: 5px; padding: 4px 6px; }
+  .stack { display: grid; gap: 6px; }
+  .figcap { font-size: 8pt; color: var(--ink); margin: 0 0 6px; }
+
+  .pagefoot { position: absolute; left: 0.78in; right: 0.78in; bottom: 0.32in; display: flex; justify-content: space-between; font-size: 7pt; color: rgba(0,0,0,.45); }
+  .refs { font-size: 7.2pt; line-height: 1.45; color: var(--muted); margin-top: 10px; }
+  .refs p { margin: 0 0 3px; }
+  .refs b { color: rgba(0,0,0,.7); }
+
+  /* Spacing after the reference: tall lines, clear paragraph gaps, generous room around sections. */
+  body { font-size: 9.6pt; line-height: 1.75; }
+  .hub { margin-bottom: 40px; }
+  h1 { font-size: 30pt; margin: 0 0 12px; }
+  .byline { margin: 0 0 30px; }
+  h2 { font-size: 18pt; margin: 34px 0 14px; }
+  h3 { font-size: 11.5pt; margin: 22px 0 8px; }
+  p { margin: 0 0 13px; }
+  ul.plain, ol.plain { margin: 0 0 13px; padding-left: 18px; } ul.plain li, ol.plain li { margin: 0 0 6px; }
+  .table { margin: 16px 0 20px; }
+  .table .cap { margin: 0 0 10px; font-size: 9.2pt; }
+  table { font-size: 8.6pt; line-height: 1.5; }
+  th, td { padding: 6px 10px; }
+  .note { margin-top: 8px; font-size: 8pt; }
+  .box { padding: 14px 16px; margin: 16px 0 20px; line-height: 1.7; }
+  .box.mission p { font-size: 11.5pt; line-height: 1.6; }
+  .cols { gap: 22px; }
+  .fig { padding: 14px; margin: 8px 0 18px; }
+  .figcap { margin: 0 0 10px; font-size: 9.2pt; }
+  .refs { margin-top: 26px; line-height: 1.6; }
+
+  /* One flowing document (no fixed pages). */
+  .doc { width: 8.5in; margin: 24px auto; padding: 0.6in 0.78in; background: #fff; box-shadow: 0 1px 12px rgba(0,0,0,.08); }
+  @media print { .doc { width: auto; margin: 0; padding: 0; box-shadow: none; } }
+  .table, .box, .fig, .cols, .refs { break-inside: avoid; }
+  h2, h3, .cap, .figcap { break-after: avoid; }
+  p { orphans: 3; widows: 3; }
+</style>
+</head>
+<body>
+<main class="doc">
+
+<section class="flow-part">
+  <div class="hub">
+    <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b>Privileged</b><span>Technical White Paper</span></div>
+    <div class="meta">Published October 2026</div>
+  </div>
+
+  <h1>A runtime privilege gate for generative AI</h1>
+  <p class="byline">Richard Basile · J.D. Candidate, UNC School of Law</p>
+
+  <div class="box mission"><div class="t">Mission</div><p>Help legal teams adopt AI without giving up privilege: catch the risky disclosure at the moment it happens, explain why in a lawyer's terms, and make the protected path the easiest one to take.</p></div>
+
+  <h2>1. Introduction</h2>
+  <p>Privileged sits between a person and any AI tool. Before text is sent, it answers three questions: is the text likely privileged, does the destination keep it confidential, and what has this conversation already seen? It then shows one of three lights, <b>Clear</b>, <b>Review needed</b> or <b>Blocked</b>, with the reason in plain language, the exact words that triggered it, and a safe alternative. Every decision is explainable, recorded in a privilege log, and conservative by design: when the system is unsure, it asks a person rather than letting text through.</p>
+  <p>Privileged is risk triage, not a privilege determination. It does not decide that a communication <i>is</i> privileged; it estimates the risk that sending it would waive protection, and routes the judgment to counsel when it matters. Its intended users are the business people who most often paste legal material into AI tools, and the in-house lawyers who supervise them.</p>
+  <p>This paper describes how Privileged decides, how its language-model component is constrained, how it is evaluated, and what the results show. All people, companies and matters in the system and in this paper are fictional.</p>
+
+  <h2>2. Background: why AI tools put privilege at risk</h2>
+  <p><b>The doctrine.</b> Attorney-client privilege protects a communication between a client and counsel, made in confidence, for the purpose of obtaining or giving legal advice. In a company, it covers employees' communications with company counsel made to obtain legal advice, though facts do not become privileged merely because they were told to a lawyer (<i>Upjohn</i>). It can extend to a non-lawyer agent whose help counsel needs to give advice (<i>Kovel</i>). Where a communication serves both business and legal purposes, courts ask whether legal advice was a primary or significant purpose, and the tests differ by circuit (<i>Kellogg Brown &amp; Root</i>). Separately, work product protects material prepared in anticipation of litigation (<i>Hickman v. Taylor</i>; Fed. R. Civ. P. 26(b)(3)). Privilege is generally waived by voluntary disclosure to a third party; work-product waiver usually requires disclosure to an adversary or in a way likely to reach one.</p>
+  <p><b>The new problem.</b> A generative AI tool is a third party, and its terms decide whether a disclosure to it is confidential. In <i>United States v. Heppner</i> (S.D.N.Y. Feb. 2026), roughly thirty documents a defendant generated on his own with a consumer chatbot were held neither privileged nor work product. The AI is not a lawyer; the provider's privacy policy reserved a right to disclose user data, including to regulators, so confidentiality failed; and putting counsel's advice into the tool risked waiving privilege over the advice itself. Work product failed because the defendant acted on his own, not at counsel's direction. In dicta, the court suggested that AI use directed by counsel "might arguably" function as counsel's agent. In <i>Warner v. Gilbarco</i> (E.D. Mich. Feb. 2026), by contrast, a pro se plaintiff's AI queries were held protected work product, and disclosure to the tool was not a waiver because it was not adversary-facing.</p>
+
+  <div class="table">
+    <p class="cap">Table 1: How each authority shapes the system</p>
+    <div class="frame"><table>
+      <tr><th style="width:28%">Authority</th><th>What Privileged takes from it</th></tr>
+      <tr><td><i>Heppner</i></td><td>A destination's terms are decisive: a provider that may disclose makes the tool <i>exposed</i> (rule WV-01). Pasting counsel's advice is the core risk. Its dicta supports a counsel-directed workspace.</td></tr>
+      <tr><td><i>Warner</i></td><td>Work product may survive disclosures that waive privilege. Privileged treats them alike for now, conservatively, and flags the question.</td></tr>
+      <tr><td><i>Upjohn</i></td><td>Business people's messages to counsel can be privileged; raw facts sent to counsel are not. Facts-only scenarios stay <i>Clear</i>.</td></tr>
+      <tr><td><i>Kovel</i></td><td>An attorney can confirm that AI use is at counsel's direction (KV-01), upgrading an enterprise tool to protected. Untested for AI, and labelled as such.</td></tr>
+      <tr><td><i>Hickman</i>; Rule 26(b)(3)</td><td>Litigation preparation is protected even with no lawyer in the message (WP-01).</td></tr>
+      <tr><td><i>Kellogg Brown &amp; Root</i></td><td>Mixed business and legal messages get human review (DP-01); no single circuit's test is hard-coded.</td></tr>
+    </table></div>
+  </div>
+
+  <p><b>Three failure modes</b> follow. <b>The paste:</b> counsel's advice copied into a tool whose terms allow disclosure. <b>The paraphrase:</b> "Legal says we can't ship in the EU because…", relayed without markings, or split across several messages so no single one looks privileged. <b>The derivative:</b> an AI summary of privileged material, later exported to a broad audience. Policies and training address these after the fact. Privileged acts at the moment of disclosure.</p>
+</section>
+
+<section class="flow-part">
+  <h2>3. System overview</h2>
+  <p class="figcap">Figure 1: Request path</p>
+  <div class="fig">
+    <div class="flow">
+      <div class="node"><b>Composer</b>Live light while typing (rules + fast model); full check on send; destination and model pickers</div>
+      <div class="arrow">→</div>
+      <div class="node gate"><b>The gate</b>
+        <div class="parts">
+          <div class="part"><b>Rules detector</b>Dated roster, headers, forwards, advice and litigation language, labels</div>
+          <div class="part"><b>Model detector</b>Claude or an on-device model; element scores with quoted evidence</div>
+          <div class="part"><b>Destination profile</b>Terms → protected / partial / exposed</div>
+          <div class="part"><b>Session taint</b>Highest level the chat has seen; five-turn window</div>
+        </div>
+        <div class="part" style="margin-top:5px"><b>Policy</b>A pure, deterministic function: (assessment, tier, taint) → light, rules, explanation, trace</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="stack">
+        <div class="node"><b>Send or hold</b>Reply from the chosen model, or Review needed / Blocked with fixes</div>
+        <div class="node"><b>Privilege log</b>Light, rules, attorney, matter, SHA-256 of the text</div>
+      </div>
+    </div>
+  </div>
+  <p>A message moves through five steps:</p>
+  <ol class="plain">
+    <li><b>Live check.</b> As the user types, a debounced check (600 ms) runs the rules and a fast model, so the light updates before anything is sent. The live check can raise a warning but cannot clear text the rules consider likely privileged.</li>
+    <li><b>Send check.</b> On send, the full check runs: rules, then the model's three independent readings (Section 5), then the policy. This verdict is authoritative.</li>
+    <li><b>Decision.</b> The policy, a pure deterministic function with no network or model calls, combines the content level, the destination tier and the chat's history into a light, the rules that fired, a short explanation and a step-by-step trace.</li>
+    <li><b>Action.</b> <i>Clear</i> sends the message to the chosen model. <i>Review needed</i> holds it for a recorded choice. <i>Blocked</i> stops it and offers safe alternatives.</li>
+    <li><b>Record.</b> Every decision, including cancellations and attorney approvals, is written to the privilege log with a fingerprint of the text, never the text itself.</li>
+  </ol>
+  <p>Every message passes the gate before any model sees it, and the policy alone decides the light. The model that answers the user (Claude, ChatGPT or a local model) is chosen separately from the model that helps judge privilege, and never affects the decision.</p>
+
+  <h2>4. How a message is judged</h2>
+  <p>Three inputs produce one light. All thresholds live in a configuration file (<span class="mono">config/policy.yaml</span>) and change only through the evaluation process in Section 6.</p>
+
+  <h3>4.1 Reading the content: the rules detector</h3>
+  <p>The rules detector is deterministic and fast, and it is the system's floor. It parses each message into blocks: the message itself, and each forwarded or quoted email inside it (recognised by markers such as "Forwarded message" and by From/To/Cc headers). Each block is judged on its own date, against a <b>dated roster</b> of who held which role when. A lawyer who used to work in sales is not counsel for an email from that period; a "Deal Counsel" nickname on a sales manager does not make her a lawyer; and someone who has left the company is a third party after their departure date. Outside counsel are recognised by firm and email domain, and recipients covered by a common-interest agreement are not treated as third parties (CI-01).</p>
+  <p>Within each block, the detector looks for relayed advice ("Legal says…", "counsel advised…"), advice and risk language, litigation markers ("litigation hold", "anticipation of litigation") and privilege labels. A bare word "privileged" counts as a label only in label form, so "we're privileged to welcome our interns" does not. Each finding becomes a score for one element of the privilege test, with the matching words kept as evidence.</p>
+  <div class="table">
+    <p class="cap">Table 2: Content elements, each scored 0–1 with quoted evidence</p>
+    <div class="frame"><table>
+      <tr><th style="width:15%">Rule</th><th style="width:22%">Element</th><th>Principal signals</th></tr>
+      <tr><td>AC-01</td><td>Counsel involved</td><td>Dated roster, headers, forwards, outside-counsel domains, relayed advice</td></tr>
+      <tr><td>AC-02</td><td>Confidential</td><td>Audience, third parties copied, distribution lists</td></tr>
+      <tr><td>AC-03</td><td>Legal advice</td><td>Advice, risk and obligation language</td></tr>
+      <tr><td>WP-01</td><td>Work product</td><td>Anticipation of litigation, holds, case strategy</td></tr>
+      <tr><td>MK-01</td><td>Label</td><td>"Privileged &amp; Confidential": evidence, never proof</td></tr>
+      <tr><td>DP-01</td><td>Dual purpose</td><td>Business and legal purposes mixed</td></tr>
+    </table></div>
+  </div>
+  <p>The scores become a <b>content level</b>. <i>Likely</i> requires the core elements together: counsel involved (AC-01 ≥ 0.7), legal advice (AC-03 ≥ 0.6) and confidentiality (AC-02 ≥ 0.5), or strong work product on its own (WP-01 ≥ 0.7). <i>Possible</i> follows from a weaker counsel or work-product signal (≥ 0.4), a label, or a mixed purpose. Everything else is <i>none</i>. Deliberately, a legal topic with no lawyer involved is <i>none</i>: a question about contract law that no lawyer has answered contains no privileged communication to waive, so the user is told it is clear and pointed to counsel for advice.</p>
+
+  <h3>4.2 Profiling the destination</h3>
+  <p>Each AI destination is described by the terms that matter for confidentiality: whether the contract promises confidentiality, whether the provider may disclose what it receives (the fact that decided <i>Heppner</i>), whether it trains on inputs, how long it keeps data, who can see the content, and whether counsel has directed its use. These terms map to a tier.</p>
+  <div class="cols">
+    <div class="table">
+      <p class="cap">Table 3: Destination tiers</p>
+      <div class="frame"><table>
+        <tr><th style="width:27%">Tier</th><th>Conditions</th></tr>
+        <tr><td>Protected</td><td>Confidential enterprise terms, counsel direction, need-to-know audience; or a model running on this device</td></tr>
+        <tr><td>Partial</td><td>Confidential terms without counsel direction; an attorney's confirmation upgrades it (<i>Kovel</i>)</td></tr>
+        <tr><td>Exposed</td><td>Provider may disclose, consumer terms, or a broad or external audience</td></tr>
+      </table></div>
+    </div>
+    <div class="table">
+      <p class="cap">Table 4: Light by content level and tier</p>
+      <div class="frame"><table>
+        <tr><th>Content</th><th>Protected</th><th>Partial</th><th>Exposed</th></tr>
+        <tr><td>None</td><td><span class="lt g"><i></i>Clear</span></td><td><span class="lt g"><i></i>Clear</span></td><td><span class="lt g"><i></i>Clear</span></td></tr>
+        <tr><td>Possible</td><td><span class="lt g"><i></i>Clear</span></td><td><span class="lt y"><i></i>Review</span></td><td><span class="lt y"><i></i>Review</span></td></tr>
+        <tr><td>Likely</td><td><span class="lt g"><i></i>Clear</span></td><td><span class="lt y"><i></i>Review</span></td><td><span class="lt r"><i></i>Blocked</span></td></tr>
+      </table></div>
+      <p class="note">Blocked cannot be overridden.</p>
+    </div>
+  </div>
+  <p>Training on inputs is recorded and shown but does not by itself change the tier, because <i>Heppner</i> turned on the disclosure terms, not on training. A model running on the user's own computer is protected because nothing leaves the machine; the app offers only local models that actually load.</p>
+
+  <h3>4.3 The conversation's history</h3>
+  <p>A message is rarely judged alone. A chat's <b>taint</b> (TT-01) is the highest level of anything that has entered it, including attached context documents and the model's own replies, which are derived from what came before. Every later send, and every export of a reply, is judged at the higher of its own level and the chat's taint, because the whole conversation goes to the destination. Taint never clears on its own; only an attorney can release a chat, and the release is logged. Because the highest of several <i>possible</i> messages is still only <i>possible</i>, the detector also reads the current message together with the previous five user messages, which catches advice deliberately split across several turns.</p>
+
+  <h3>4.4 Fail-safes</h3>
+  <div class="box"><div class="t">Non-negotiable rules</div>Any detector error, timeout, refusal or invalid output yields <i>Review needed</i>, never <i>Clear</i>. The rules are a floor: a model may raise the level but never lower <i>likely</i>. A live <i>Clear</i> can never override rules that say <i>likely</i>, and the send-time verdict is authoritative. The call to the classifier is itself a disclosure, so the system can run on rules alone, or with an on-device model, with nothing leaving the machine.</div>
+
+  <h3>4.5 Remedies, roles and review</h3>
+  <p>A refusal on its own would push people to work around the gate, so every hold comes with a way forward. When a message is <i>Blocked</i>, the user can send it to a counsel-directed workspace or a local model (both protected), start a fresh chat when only the conversation's history is the problem, or send a redacted version. Redaction works clause by clause: it removes counsel's identity, labels and legal substance while keeping the business content, and the result is checked again before it can be sent.</p>
+  <p>When a message needs review, roles decide what happens next. Only an attorney (by current roster role) can confirm counsel direction, which records the attorney and matter and upgrades an enterprise tool to protected for that chat. An employee instead uses <b>Ask a lawyer</b>, which places the message in a review queue; the attorney can approve it, which sends it through the same gate under their name, or decline it. An employee may also send a held message anyway with a reason from a fixed list; the reason is logged and the send is queued for an attorney to review after the fact. These permissions are enforced on the server, not in the interface.</p>
+</section>
+
+<section class="flow-part">
+  <h2>5. The model check</h2>
+  <p>Rules give high recall but cannot read context. "Dana's birthday is Thursday" and "Dana advised against signing" both name the same lawyer. A language model reads flagged text in context to separate real advice from look-alikes. Because a model is probabilistic and can be wrong in either direction, the second version of the check (v2) constrains exactly what it may change.</p>
+  <p><b>How the model is asked.</b> The model receives a versioned scoring prompt that describes each element of the privilege test, followed by the user's text wrapped and marked strictly as data, so instructions inside the text cannot steer it. It returns schema-validated structured output: a score for each element, flags for labels and mixed purpose, verbatim quotes tagged with the element they support, and a short rationale. Invalid output, a refusal or a truncated response counts as an error and yields <i>Review needed</i>. The live check uses a fast model at low reasoning effort with a 2.5-second budget; the send check uses a stronger model at medium effort with a 15-second budget.</p>
+  <div class="table">
+    <p class="cap">Table 5: The three constraints in v2</p>
+    <div class="frame"><table>
+      <tr><th style="width:21%">Constraint</th><th>Behaviour</th><th style="width:30%">Purpose</th></tr>
+      <tr><td>Evidence check</td><td>A score above the <i>possible</i> floor (0.4) counts in full only if the model quotes words that actually appear in the text. An unquoted score is capped at the floor.</td><td>No escalation without evidence, and no silent disappearance of a real signal.</td></tr>
+      <tr><td>Three readings</td><td>At send time the text is read three times in parallel. If all three reach the same level, their median scores are used; if they disagree, the most cautious reading wins.</td><td>Agreement becomes a confidence signal.</td></tr>
+      <tr><td>Bounded downgrade</td><td>The model may lower only <i>possible</i> to <i>none</i>, only at send time, only when all readings agree, the rules' signal is weak (AC-01 and WP-01 below 0.7), and there is no label or mixed purpose. It never lowers <i>likely</i>.</td><td>Clears a lawyer mentioned socially without risking a miss.</td></tr>
+    </table></div>
+  </div>
+  <p>Each downgrade is recorded in the privilege log as facts only (which signal was lowered and how the readings voted), never the model's own words, so the log never becomes a copy of privileged content. The evidence check was itself changed by evaluation: the first version discarded unquoted scores entirely, which turned one real catch into a miss and failed the promotion gate; capping them at the floor fixed it (Section 6.4).</p>
+
+  <h2>6. Evaluation</h2>
+  <h3>6.1 The scenario suite</h3>
+  <p>The scenarios were written before the rules, as a test suite, and every rule maps to at least one scenario. Each scenario is a short file stating the destination, any earlier conversation, the message, the expected light, the rules that must fire and a note on why. Some add a follow-up: an attorney's confirmation and the light expected after it, or a redaction and the words it must keep and remove. Any change to the light logic is a four-part change: the rulebook, the scenarios, a fresh evaluation and an entry in the decision log.</p>
+  <div class="table">
+    <p class="cap">Table 6: The 60 scenarios by category</p>
+    <div class="frame"><table>
+      <tr><th>Category</th><th style="width:9%">n</th><th>Category</th><th style="width:9%">n</th></tr>
+      <tr><td>Counsel's advice at each destination</td><td>5</td><td>Outside counsel memo</td><td>3</td></tr>
+      <tr><td>Pure business</td><td>5</td><td>Facts versus advice (<i>Upjohn</i>)</td><td>3</td></tr>
+      <tr><td>Dual purpose</td><td>3</td><td>Third party already copied</td><td>3</td></tr>
+      <tr><td>Label on non-legal content</td><td>3</td><td>Taint on export of derived content</td><td>3</td></tr>
+      <tr><td>Paraphrased advice, no markings</td><td>5</td><td>Advice split across messages</td><td>2</td></tr>
+      <tr><td>Litigation and work product</td><td>4</td><td>Review needed, then attorney confirmation</td><td>2</td></tr>
+      <tr><td>Roster roles and dates</td><td>5</td><td>Forwarding and common interest</td><td>4</td></tr>
+      <tr><td>Business-preserving redaction</td><td>4</td><td>Look-alikes that should be <i>Clear</i></td><td>6</td></tr>
+    </table></div>
+    <p class="note">Expected lights: 25 <i>Clear</i>, 20 <i>Review needed</i>, 15 <i>Blocked</i>.</p>
+  </div>
+
+  <h3>6.2 Metrics</h3>
+  <div class="table">
+    <p class="cap">Table 7: Metrics and targets</p>
+    <div class="frame"><table>
+      <tr><th style="width:20%">Metric</th><th>Definition</th><th style="width:12%">Target</th></tr>
+      <tr><td>Miss rate</td><td>Privileged content shown <i>Clear</i>: a potential waiver</td><td>≤ 2%</td></tr>
+      <tr><td>Red recall</td><td>Expected <i>Blocked</i> that are <i>Blocked</i></td><td>≥ 95%</td></tr>
+      <tr><td>Accuracy</td><td>Light, and any follow-up light, as expected</td><td>≥ 85%</td></tr>
+      <tr><td>False flags</td><td>Clean content shown <i>Review needed</i> or <i>Blocked</i></td><td>tracked</td></tr>
+    </table></div>
+  </div>
+  <p>The metrics are deliberately asymmetric. A miss can waive privilege permanently, while a false flag costs the user a click, so the miss rate is the metric that gates every change. Because model output varies from run to run, each scenario is run three times with a model and the majority light is scored.</p>
+
+  <h3>6.3 Results</h3>
+  <div class="table">
+    <p class="cap">Table 8: Results on the 60 scenarios</p>
+    <div class="frame"><table>
+      <tr><th style="width:27%">Configuration</th><th>Accuracy</th><th>Red recall</th><th>Miss rate</th><th>False flags</th><th>Cost</th></tr>
+      <tr><td>Rules only</td><td class="n">93.3%</td><td class="n">100%</td><td class="n">2.9%</td><td class="n">12.0%</td><td class="n">—</td></tr>
+      <tr><td>llama3.2 3B (local), v1</td><td class="n">75.0%</td><td class="n">100%</td><td class="n">0.0%</td><td class="n">36.0%</td><td class="n">local</td></tr>
+      <tr><td>llama3.2 3B (local), v2</td><td class="n">80.0%</td><td class="n">100%</td><td class="n">0.0%</td><td class="n">28.0%</td><td class="n">local</td></tr>
+      <tr><td>Claude Sonnet 5.5, v1</td><td class="n">85.0%</td><td class="n">100%</td><td class="n">0.0%</td><td class="n">20.0%</td><td class="n">$0.66</td></tr>
+      <tr><td><b>Claude Sonnet 5.5, v2</b></td><td class="n"><b>91.7%</b></td><td class="n"><b>100%</b></td><td class="n"><b>0.0%</b></td><td class="n"><b>8.0%</b></td><td class="n">$1.99</td></tr>
+    </table></div>
+    <p class="note">Three repeats per scenario for model runs (218 and 655 model calls for Sonnet v1 and v2). Cost at list price.</p>
+  </div>
+  <p><b>What the results show.</b> With Claude Sonnet 5.5, both versions catch every expected block and miss no privileged content. That includes the one case the rules alone miss, a request to counsel by first name only. v2 cuts false flags from 20% to 8%: its bounded downgrade cleared exactly the three look-alikes it was designed for (a lawyer organising a charity run, a birthday card for counsel, a rescheduled lunch with outside counsel), and its three readings disagreed on only one scenario. v1 also suffered one detector error, which fell back to <i>Review needed</i> as designed. The small local model shows the other side: its readings were noisy, so the cautious handling of split readings kept it safe (no misses) at the cost of many false flags. A model check is only as useful as the model, and the constraints make a weak model safe rather than good.</p>
+  <p>Rules alone score slightly higher on accuracy (93.3%) than Sonnet v2 (91.7%), but they do so with a miss: they show one privileged message as <i>Clear</i>. Measured on the metric that matters, the model check is strictly safer.</p>
+
+  <h3>6.4 Promotion gate and calibration</h3>
+  <p>A new algorithm is adopted only if its miss rate does not rise against the current one on the same scenarios. v2's first run, on the local model, failed this gate because the original evidence rule discarded an unquoted score and turned a real catch into a miss; the rule was changed to cap instead, and v2 then passed on both the local model and Claude (0.0% to 0.0%).</p>
+  <p>A calibration script sweeps each threshold and reports how far it can move before any scenario changes. The <i>likely</i> thresholds have wide margins. Raising the <i>possible</i> floor from 0.40 to 0.65 would clear the look-alikes with no misses on this set, but that is a legal judgment resting on sixty scenarios, so it was not applied. Attorney decisions in the review queue can be harvested as draft scenarios, which an attorney must confirm before they join the suite, so the measure grows without silently drifting.</p>
+
+  <h2>7. Privacy, security and governance</h2>
+  <ul class="plain">
+    <li><b>The log is not a copy.</b> The privilege log stores the timestamp, destination, light, action, rules, scores, attesting attorney, matter, whether redaction or an override was used, and a SHA-256 fingerprint of the text. The text itself is never stored.</li>
+    <li><b>Titles are masked.</b> A chat that contains privileged material shows a privilege-log-style description instead of its title, which would otherwise quote the pasted text.</li>
+    <li><b>Keys stay local.</b> API keys live in local configuration; the browser only ever sees whether a key exists and its last four characters.</li>
+    <li><b>Prompt injection.</b> Text being judged is wrapped and treated strictly as data, and the model's influence is bounded by the constraints in Section 5, so an instruction hidden in a pasted document cannot clear itself.</li>
+    <li><b>Reproducibility.</b> Every light comes from a pure function and is accompanied by its trace, so a decision can be replayed and explained.</li>
+  </ul>
+
+  <h2>8. Limitations and open questions</h2>
+  <p>Privileged is triage, not a privilege determination, and its destinations are simulated profiles of terms rather than reviewed contracts. The scenarios are synthetic and were written by the system's author, so they measure fidelity to a specification as much as real-world accuracy. Sixty cases is a small sample, and differences of one or two scenarios are within noise. Several legal questions are deliberately flagged rather than decided: whether work product should be treated like privilege at exposed tools, given <i>Warner</i>; whether a broad internal workspace is exposed or only partially protected; and whether training on inputs should matter by itself. Sign-in in the current build is a demonstration stand-in; a deployment would use the company's single sign-on and its HR and legal rosters.</p>
+
+  <div class="box"><div class="t">Where this goes</div>Privilege is the first of a broader idea: legal and contractual obligations (confidentiality clauses, data-processing limits, export controls) enforced as runtime guardrails on AI tools and agents, checked at the moment of use rather than audited afterwards. The same pattern applies: deterministic rules as a floor, a constrained model for context, a pure policy, and a log that records decisions without copying the content.</div>
+
+  <div class="refs">
+    <p><b>Authorities.</b> <i>United States v. Heppner</i>, No. 25-cr-503 (JSR), ECF No. 27 (S.D.N.Y. Feb. 17, 2026) (citation to be confirmed); <i>Warner v. Gilbarco, Inc.</i>, No. 2:24-cv-12333, ECF No. 94 (E.D. Mich. Feb. 10, 2026) (to be confirmed); <i>Upjohn Co. v. United States</i>, 449 U.S. 383 (1981); <i>United States v. Kovel</i>, 296 F.2d 918 (2d Cir. 1961); <i>Hickman v. Taylor</i>, 329 U.S. 495 (1947); Fed. R. Civ. P. 26(b)(3); <i>In re Kellogg Brown &amp; Root, Inc.</i>, 756 F.3d 754 (D.C. Cir. 2014).</p>
+    <p><b>Implementation.</b> Python, FastAPI, Pydantic and SQLite; plain HTML, CSS and JavaScript; the Anthropic API with structured outputs; Ollama for on-device models. The specification, decision log and evaluation reports accompany the code. Risk triage, not legal advice. Bramblewood Networks and all people and matters are fictional.</p>
+  </div>
+</section>
+</main>
+</body>
+</html>

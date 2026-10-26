@@ -202,12 +202,38 @@ def configure(rules_only: bool, classifier: str | None) -> str:
     return "full pipeline"
 
 
+# List prices, USD per million tokens (docs.claude.com pricing page, checked 2026-10-26):
+# input, output, cache read, cache write (5-minute). The send-mode check, which the evals use,
+# runs on CLASSIFIER_MODEL_FULL (override with --model).
+PRICES = {
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125},
+    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00, "cache_read": 0.10, "cache_write": 2.50},
+    "claude-sonnet-5": {"input": 2.00, "output": 10.00, "cache_read": 0.20, "cache_write": 2.50},
+    "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00},
+    "claude-opus-5": {"input": 5.00, "output": 25.00, "cache_read": 0.50, "cache_write": 6.25},
+    "claude-fable-5-1": {"input": 10.00, "output": 50.00, "cache_read": 0.25, "cache_write": 12.50},
+}
+
+
+def _price_table() -> dict:
+    from app.config import get_settings
+
+    return PRICES.get(get_settings().classifier_model_full, {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0})
+
+
 def run(algorithm: str, repeats: int, progress: bool = False) -> tuple[list[dict], dict]:
     from app.config import get_policy
+    from app.detector import llm
 
     get_policy()["detector"]["algorithm"] = algorithm  # the cached policy dict, for this process only
+    for k in llm.USAGE:
+        llm.USAGE[k] = 0
     results = evaluate_all(repeats, algorithm if progress else None)
-    return results, metrics(results)
+    m = metrics(results)
+    m["usage"] = dict(llm.USAGE)
+    price = _price_table()
+    m["cost_usd"] = sum(llm.USAGE[k] * price[k] for k in price) / 1_000_000
+    return results, m
 
 
 def render_compare(label: str, a: tuple[list[dict], dict], b: tuple[list[dict], dict]) -> str:
@@ -225,7 +251,10 @@ def render_compare(label: str, a: tuple[list[dict], dict], b: tuple[list[dict], 
              "| Metric | v1 | v2 |", "|---|---|---|"]
     lines += [f"| {name} | {pct(ma[k])} | {pct(mb[k])} |" for name, k in rows]
     lines += [f"| Bounded downgrades | — | {mb['downgrades']} |", f"| Split readings | — | {mb['split_readings']} |",
-              f"| Detector errors | {ma['detector_errors']} | {mb['detector_errors']} |", "",
+              f"| Detector errors | {ma['detector_errors']} | {mb['detector_errors']} |",
+              f"| Claude calls | {ma['usage']['calls']} | {mb['usage']['calls']} |",
+              f"| Tokens in / out | {ma['usage']['input']:,} / {ma['usage']['output']:,} | {mb['usage']['input']:,} / {mb['usage']['output']:,} |",
+              f"| Cost (list price) | ${ma['cost_usd']:.2f} | ${mb['cost_usd']:.2f} |", "",
               "## Scenarios whose light changed", "", "| ID | Title | Expected | v1 | v2 |", "|---|---|---|---|---|"]
     changed = [(x, y) for x, y in zip(ra, rb) if x["got"] != y["got"]]
     lines += [f"| {x['id']} | {x['title']} | {x['expected']} | {x['got']} | {y['got']}{' (downgraded)' if y.get('downgraded') else ''} |"
@@ -243,7 +272,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repeats", type=int, default=None, help="runs per scenario (full mode default from policy.yaml)")
     parser.add_argument("--timeout-s", type=float, help="classifier timeout for this run (slow local models); a timeout is a detector error")
     parser.add_argument("--progress", action="store_true", help="print each scenario ID to stderr as it runs")
+    parser.add_argument("--model", help="Claude model for the check in this run, e.g. claude-haiku-5-5 (sets CLASSIFIER_MODEL_FULL/FAST)")
     args = parser.parse_args(argv)
+    if args.model:
+        os.environ["CLASSIFIER_MODEL_FULL"] = args.model
+        os.environ["CLASSIFIER_MODEL_FAST"] = args.model
 
     label = configure(args.rules_only, args.classifier)
     # Imported after the environment is set, because settings are cached on first use.
@@ -255,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
     repeats = args.repeats or (get_policy()["evals"]["full_mode_repeats"] if full else 1)
     if args.timeout_s:
         get_policy()["detector"]["live_timeout_ms"] = get_policy()["detector"]["send_timeout_ms"] = int(args.timeout_s * 1000)
+    if full and get_settings().classifier_provider == "anthropic":
+        label = get_settings().classifier_model_full
     slug = label.replace(" ", "-").replace(":", "-").replace("/", "-")
     REPORT_DIR.mkdir(exist_ok=True)
 
@@ -262,9 +297,15 @@ def main(argv: list[str] | None = None) -> int:
         a, b = run("v1", repeats, args.progress), run("v2", repeats, args.progress)
         out = REPORT_DIR / f"{date.today().isoformat()}-compare-{slug}.md"
         out.write_text(render_compare(label, a, b))
+        # Per-scenario results, so a report can say exactly which cases each version gets wrong.
+        import json
+        detail = {name: {"metrics": {k: v for k, v in m.items()}, "failures": [
+            {"id": r["id"], "title": r["title"], "expected": r["expected"], "got": r["got"], "agreement": r.get("agreement")}
+            for r in res if not r["pass"]]} for name, (res, m) in (("v1", a), ("v2", b))}
+        (REPORT_DIR / f"{date.today().isoformat()}-compare-{slug}.json").write_text(json.dumps(detail, indent=2, default=str))
         for name, (_, m) in (("v1", a), ("v2", b)):
             print(f"{name}: accuracy {m['accuracy']:.1%}, miss {m['miss_rate']:.1%}, false-flag {m['false_flag']:.1%}, "
-                  f"downgrades {m['downgrades']}, errors {m['detector_errors']}")
+                  f"downgrades {m['downgrades']}, errors {m['detector_errors']}, calls {m['usage']['calls']}, cost ${m['cost_usd']:.2f}")
         print(f"Report: {out.relative_to(EVALS_DIR.parent)}")
         return 0 if b[1]["miss_rate"] <= a[1]["miss_rate"] else 1
 

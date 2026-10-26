@@ -560,8 +560,8 @@ async function newSession() {
 
 /** The "thinking" line under a sent message: soft shimmering words that step through the
  *  checks and then the reply. stop() resolves after a short minimum, so it never flickers. */
-function thinking(dest) {
-  const model = dest?.type === "local" ? `Asking ${dest.model} on this device` : "Asking the model";
+function thinking(dest, modelName = null) {
+  const model = dest?.type === "local" ? `Asking ${dest.model} on this device` : modelName ? `Asking ${modelName}` : "Asking the model";
   const steps = ["Reading your message", "Checking who's involved", "Looking for legal advice", "Checking confidentiality",
     "Reviewing the destination's terms", "Checking what this chat already holds", model, "Drafting a reply", "Checking the reply"];
   const word = el("span", { class: "think-word" }, steps[0]);
@@ -695,7 +695,8 @@ async function send(extra = {}) {
   // Show the message and the thinking stream straight away; both go if it isn't sent.
   const wasEmpty = $("#chat-view").classList.contains("is-empty");
   const pending = el("div", { class: "msg user enter pending-msg" }, el("div", { class: "bubble" }, text));
-  const think = thinking(destById(currentDest()));
+  const choice = destById(currentDest())?.type === "local" ? null : composerModel();
+  const think = thinking(destById(currentDest()), choice ? shortModel(modelLabel(choice.provider, choice.id)) : null);
   $("#chat-view").classList.remove("is-empty");
   $("#thread").append(pending, think.node);
   setInput("");  // it's on its way; it comes back below if it's held or blocked
@@ -706,7 +707,8 @@ async function send(extra = {}) {
     try {
       res = await api("/api/chat", {
         method: "POST",
-        body: { session_id: state.session.id, destination_id: currentDest(), text, ...extra },
+        body: { session_id: state.session.id, destination_id: currentDest(), text,
+          ...(choice ? { model: choice } : {}), effort: composer.effort, ...extra },
       });
     } catch (err) {
       await clearPending();
@@ -1147,6 +1149,7 @@ function renderDestinationPicker() {
 function updateModelLabel() {
   const d = destById(currentDest());
   if (!d) return;
+  renderComposerModel();
   if (state.session) renderTaint();
   $(".dest-picker").dataset.kind = d.type;
   const where = d.type === "local" ? "Runs on this device · nothing leaves your computer" : `${d.tier} destination`;
@@ -1274,6 +1277,11 @@ async function afterSignIn(user) {
   renderAccountList();
   if (first) await finishInit();
   else { renderGateChip(); await refreshSessions(); if (!$("#people-view").hidden) showPeople(); }
+  // The composer shows model names, so fetch what the saved keys can use.
+  if (state.config.ai.anthropic.has_key || state.config.ai.openai.has_key) {
+    api("/api/settings/ai/models").then((m) => { ai.models = m; renderComposerModel(); }).catch(() => {});
+  }
+  renderComposerModel();
 }
 
 function matterSelect(id) {
@@ -1649,6 +1657,7 @@ async function updateAi(method, path, body, done) {
   updateModelLabel();
   renderProviders();
   if ($("#key-modal").open && /key|ollama/.test(path)) loadModels(true);
+  renderComposerModel();
   liveEvaluate(true);
   toast(done, "ok");
 }
@@ -1699,6 +1708,74 @@ function modelMenu({ key, groups, current, withSimulated = false, disabled = fal
   return wrap;
 }
 
+// ---------- composer model and reasoning picker (D-044) ----------
+
+const COMPOSER_KEY = "privileged.composer";
+const EFFORTS = [["low", "Low", "Fastest replies"], ["medium", "Medium", "Balanced"], ["high", "High", "Most thorough"]];
+const composer = { provider: null, id: null, effort: "medium" };
+try { Object.assign(composer, JSON.parse(localStorage.getItem(COMPOSER_KEY) || "{}")); } catch (_) { /* fresh start */ }
+
+function saveComposer() { try { localStorage.setItem(COMPOSER_KEY, JSON.stringify(composer)); } catch (_) { /* private window */ } }
+
+/** The model that will answer the next message, or null for the settings default. */
+function composerModel() {
+  const s = state.config?.ai;
+  if (!s || !composer.provider || !s[composer.provider]?.has_key) return null;
+  const list = ai.models?.[composer.provider];
+  if (list && !list.some((m) => m.id === composer.id)) return null;  // no longer available with this key
+  return { provider: composer.provider, id: composer.id };
+}
+
+const shortModel = (label) => label.replace(/^Claude\s+/, "");
+
+function renderComposerModel() {
+  const wrap = $("#composer-model");
+  if (!wrap || !state.config) return;
+  const s = state.config.ai;
+  const dest = destById(currentDest());
+  const effortLabel = EFFORTS.find(([k]) => k === composer.effort)?.[1] || "Medium";
+  // A model on this computer answers with itself; nothing to choose.
+  if (dest?.type === "local") { wrap.replaceChildren(el("span", { class: "cm-static", title: "This destination answers with its own model" }, shortModel(dest.model))); return; }
+  const providers = [["anthropic", "Claude"], ["openai", "ChatGPT"]].filter(([p]) => s[p].has_key);
+  if (!providers.length) { wrap.replaceChildren(el("span", { class: "cm-static", title: "Add a Claude or ChatGPT key in AI models to choose a model" }, "Simulated")); return; }
+  const chosen = composerModel() || (s.chat_provider !== "simulated" ? { provider: s.chat_provider, id: s.chat_model } : null);
+  const label = chosen ? shortModel(modelLabel(chosen.provider, chosen.id)) : "Default model";
+
+  const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  const item = (text, sub, on, pick) => el("button", { type: "button", role: "menuitemradio", "aria-checked": String(on), class: `mp-item${on ? " on" : ""}`,
+    on: { click: (e) => { e.stopPropagation(); pick(); close(); renderComposerModel(); } } },
+    el("span", { class: "cm-item" }, el("span", {}, text), sub ? el("small", {}, sub) : null), on ? svgIcon('<path d="m5 12 5 5 9-10"/>') : null);
+  const sections = providers.map(([p, name]) => {
+    const list = ai.models?.[p];
+    const rows = ai.models === null || list === undefined ? [el("p", { class: "mp-note" }, "Loading models…")]
+      : !list.length ? [el("p", { class: "mp-note" }, ai.models?.errors?.[p] || "No chat models on this key")]
+      : list.map((m) => item(m.label, null, chosen?.provider === p && chosen.id === m.id, () => { composer.provider = p; composer.id = m.id; saveComposer(); }));
+    return [el("div", { class: "mp-label" }, name), rows];
+  });
+  const menu = el("div", { class: "menu mp-menu cm-menu", role: "menu", hidden: true }, sections,
+    el("div", { class: "menu-sep" }), el("div", { class: "mp-label" }, "Reasoning"),
+    EFFORTS.map(([k, name, sub]) => item(name, sub, composer.effort === k, () => { composer.effort = k; saveComposer(); })));
+  const btn = el("button", { class: "cm-btn", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", title: "Model and reasoning for replies",
+    on: { click: (e) => {
+      e.stopPropagation();
+      if (!menu.hidden) { close(); return; }
+      document.querySelectorAll(".mp-menu").forEach((m) => { m.hidden = true; });
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      // Opens upward from the composer, aligned to the button's right edge.
+      const r = btn.getBoundingClientRect();
+      const width = 260;
+      menu.style.width = `${width}px`;
+      menu.style.left = `${Math.max(8, Math.min(r.right - width, innerWidth - width - 8))}px`;
+      menu.style.bottom = `${innerHeight - r.top + 8}px`;
+      menu.style.top = "";
+      menu.style.maxHeight = `${Math.min(420, r.top - 16)}px`;
+      menu.querySelector(".mp-item.on")?.focus();
+    } } },
+    el("span", { class: "cm-model" }, label), el("span", { class: "cm-effort" }, effortLabel), svgIcon('<path d="m6 9 6 6 6-6"/>'));
+  wrap.replaceChildren(btn, menu);
+}
+
 /** Use a model for chats (and say so). provider null = simulated replies. */
 async function useModel(provider, id) {
   try {
@@ -1738,11 +1815,14 @@ async function loadModels(refresh = false) {
   renderModelPicker();
   try { ai.models = await api(`/api/settings/ai/models${refresh ? "?refresh=true" : ""}`); }
   catch (e) { ai.models = { anthropic: [], openai: [], errors: { anthropic: e.message, openai: e.message } }; }
-  if ($("#key-modal").open) renderModelPicker();
+  // Redraw every model menu (the provider rows' and the chat-replies one), keeping an open menu open.
+  if ($("#key-modal").open) renderProviders();
+  renderComposerModel();
 }
 
 function openKeyModal() {
   ai.open = null;
+  ai.openMenu = null;
   renderProviders();
   openModal($("#key-modal"));
   loadModels();
@@ -1805,13 +1885,21 @@ const TIER_PLAIN = {
   protected: "Confidential, and counsel directed its use.",
 };
 
+/** A row of a plain two-column table: a bold label with a quiet line under it, and something on the right. */
+const factRow = (label, sub, right) => el("div", { class: "dest-row" }, el("div", {}, el("b", {}, label), el("span", {}, sub)), right);
+const stat = (text) => el("span", { class: "stat" }, text);
+
+/** Counsel's advice plus meeting logistics (scenario S-052): blocked as a whole, but the logistics can still go. */
+const MIXED_EMAIL = "From: Dana Ruiz (Associate General Counsel) <d.ruiz@bramblewood.example>\nTo: Tom Becker <t.becker@bramblewood.example>\nSubject: Kestrel renewal\n\nTom, my advice is no on uncapped indemnity. It exposes us to liability beyond the contract value. I recommend we hold at 2x annual fees.\n\nSeparately, the Kestrel QBR has moved to Thursday at 2pm in the Raleigh office, and Mei is booking the room.\n\nWrite a calendar note for the QBR.";
+
 const TOUR_STEPS = [
   {
     eyebrow: "The risk",
     title: "Putting legal advice into an AI tool can waive privilege",
+    say: "People paste legal advice into AI tools every day, and a 2026 court said that can cost the company its privilege.",
     body: [
       "In United States v. Heppner (S.D.N.Y. 2026), the court held that a defendant's exchanges with a consumer AI chatbot were neither privileged nor work product, and that feeding counsel's advice into a platform whose terms allow disclosure to third parties can waive privilege over the original advice.",
-      "Privileged checks each message before it reaches an AI tool, and stops the risky ones.",
+      "Policies and training tell people not to do this. Privileged catches it at the moment it happens: it checks each message before it reaches an AI tool, and stops the risky ones.",
     ],
     note: "Risk triage only. Counsel makes privilege determinations.",
     demo: async () => {
@@ -1821,11 +1909,33 @@ const TOUR_STEPS = [
     },
   },
   {
+    eyebrow: "How it works",
+    title: "One light, before anything is sent",
+    say: "It works like a traffic light in the message box: green goes, yellow asks a person, red stops.",
+    body: [
+      "As you type, a light in the message box updates. When you press send, a fuller check runs, and its answer is the one that counts.",
+      "Every light comes with a reason in plain language and the exact words that triggered it, under “Why this light”.",
+    ],
+    bullets: [
+      ["Clear", "nothing privileged is at risk; the message is sent."],
+      ["Review needed", "it might be privileged, or the tool isn't fully protected; a person chooses what to do."],
+      ["Blocked", "privileged material would go to a tool that can disclose it; it can't be sent there."],
+    ],
+    demo: async () => el("div", { class: "demo-stack" },
+      el("div", { class: "dest-table" },
+        factRow("Sprint notes, to a consumer chatbot", "Ordinary business content", lightCell("green")),
+        factRow("A “Privileged” label on lunch plans", "A label is noted, so a person takes a look", lightCell("yellow")),
+        factRow("Counsel's advice, to a consumer chatbot", "Privileged, and the tool can disclose it", lightCell("red"))),
+      el("p", { class: "demo-note" }, "The light never relies on colour alone: the words carry the meaning.")),
+  },
+  {
     eyebrow: "What it checks",
     title: "The same three questions counsel would ask",
+    say: "It asks what a privilege lawyer would ask: is a lawyer involved, is it legal advice, and was it kept confidential?",
     body: [
       "Is a lawyer involved? Is the message giving or asking for legal advice, rather than business information? Was it kept confidential?",
-      "If the answers point to privilege, the message is treated as likely privileged. A “Privileged & Confidential” label is noted, but a label alone never decides it.",
+      "If the answers point to privilege, the message is treated as likely privileged. A “Privileged & Confidential” label is noted, but a label alone never decides it. Work prepared for litigation is checked separately, because it can be protected with no lawyer in the message.",
+      "“A lawyer” means someone acting as counsel on the date of the message: it checks names and email addresses against a dated roster of the legal team, so a former salesperson who later became General Counsel, or a sales manager nicknamed “Deal Counsel”, isn't mistaken for one.",
     ],
     demo: async () => {
       const v = await tourEvaluate(EXAMPLES[0].text, "consumer_sim");
@@ -1842,11 +1952,29 @@ const TOUR_STEPS = [
     },
   },
   {
+    eyebrow: "Substance, not keywords",
+    title: "It reads what a message means, not just its words",
+    say: "A label doesn't make something privileged, and a missing label doesn't make it safe.",
+    body: [
+      "A keyword filter would block every message with “legal” or “privileged” in it, and miss advice that's been retold in someone's own words. Privileged looks at substance.",
+      "A legal question with no lawyer involved is clear: there is no privileged communication to waive, so the user is pointed to counsel instead. Advice relayed second-hand (“Legal says…”) is caught even with no label.",
+    ],
+    demo: async () => {
+      const picks = [[3, "A legal question, no lawyer involved"], [4, "A “Privileged” label on lunch plans"], [2, "“Legal says…”, retold with no label"]];
+      const vs = await Promise.all(picks.map(([k]) => tourEvaluate(EXAMPLES[k].text, "consumer_sim")));
+      return el("div", { class: "demo-stack" },
+        el("div", { class: "doc-label" }, "Three messages, all to a consumer chatbot"),
+        el("div", { class: "dest-table" }, picks.map(([k, label], j) => factRow(label, EXAMPLES[k].text.slice(0, 74) + "…", lightCell(vs[j].light)))),
+        el("p", { class: "demo-note" }, "Live results from the gate."));
+    },
+  },
+  {
     eyebrow: "Where it's going",
     title: "The same message can be safe in one tool and risky in another",
+    say: "What matters is the tool's terms: can the provider disclose what you send?",
     body: [
-      "The destination matters as much as the content. A consumer chatbot is exposed; an enterprise AI with confidentiality terms is safer; a workspace where counsel directed the AI use is protected.",
-      "Models running on your own computer count as protected too: nothing leaves the device.",
+      "The destination matters as much as the content. Each AI tool is described by its terms: can the provider disclose what it receives (the fact that decided Heppner), does it promise confidentiality, who can see it, and did counsel direct its use.",
+      "A consumer chatbot is exposed; an enterprise AI with confidentiality terms is safer; a workspace where counsel directed the AI use is protected. Models running on your own computer count as protected too: nothing leaves the device.",
     ],
     demo: async () => {
       const rows = await api("/api/compare", { method: "POST", body: { session_id: await tourSession(), destination_id: "consumer_sim", text: EXAMPLES[0].text } });
@@ -1860,28 +1988,53 @@ const TOUR_STEPS = [
   {
     eyebrow: "Judgment calls",
     title: "When it's unclear, a person decides, and the choice is recorded",
+    say: "Yellow doesn't block; it makes someone make a decision on the record.",
     body: [
       "“Review needed” means the message may be privileged, or the tool isn't fully protected. The user chooses how to proceed:",
     ],
     bullets: [
-      ["Confirm a lawyer directed this use", "names the attorney and matter; this documents counsel direction."],
-      ["Send anyway, with a reason", "for example, “it only contains facts”."],
+      ["Confirm a lawyer directed this use", "an attorney names themselves and the matter; this documents counsel direction."],
+      ["Ask a lawyer", "an employee sends it to the Reviews page, where an attorney approves or declines it."],
+      ["Send anyway, with a reason", "for example, “it only contains facts”; an attorney reviews it afterwards."],
       ["Remove the privileged parts", "the rest is checked again before it is sent."],
     ],
     demo: async () => el("div", { class: "demo-stack" },
       el("div", { class: "mock-review" },
         el("div", { class: "mock-head" }, lightCell("yellow"), el("b", {}, "Enterprise AI, no counsel direction")),
         el("div", { class: "mock-opt best" }, el("b", {}, "Confirm counsel direction"), el("span", {}, "Dana Ruiz · BW-COM-2026-031")),
+        el("div", { class: "mock-opt" }, el("b", {}, "Ask a lawyer"), el("span", {}, "Goes to the Reviews page")),
         el("div", { class: "mock-opt" }, el("b", {}, "Send anyway"), el("span", {}, "Reason: it only contains facts")),
         el("div", { class: "mock-opt" }, el("b", {}, "Remove the privileged parts"), el("span", {}, "Checked again before sending"))),
-      el("p", { class: "demo-note" }, "Every choice is written to the privilege log.")),
+      el("p", { class: "demo-note" }, "Only an attorney can confirm counsel direction. Every choice is written to the privilege log.")),
+  },
+  {
+    eyebrow: "A way forward",
+    title: "When it blocks something, it offers the safe way to do the same work",
+    say: "It never just says no; it shows the protected way to get the same help.",
+    body: [
+      "A tool that only says no teaches people to work around it. So a blocked message comes with alternatives: send it to the counsel-directed workspace, use a model on your own computer, start a fresh chat if only the earlier conversation is the problem, or send it without the privileged parts.",
+      "Removing the privileged parts takes out counsel's identity, the labels and the legal advice, and keeps the business content. The result is checked again before it can go anywhere.",
+    ],
+    demo: async () => {
+      const v = await tourEvaluate(MIXED_EMAIL, "consumer_sim");
+      const kept = v.suggested_redaction && v.redaction_useful ? v.suggested_redaction : null;
+      const after = kept ? await tourEvaluate(kept, "consumer_sim") : null;
+      return el("div", { class: "demo-stack" },
+        verdictLine(v, "Counsel's advice and the meeting logistics, pasted together: blocked."),
+        kept ? docCard(kept, { title: "The same email, without the privileged parts" }) : null,
+        el("div", { class: "dest-table" },
+          factRow("Move to the counsel-directed workspace", "Protected: counsel directed this use", lightCell("green")),
+          factRow("Use a model on this computer", "Protected: nothing leaves the device", lightCell("green")),
+          after ? factRow("Send without the privileged parts", "Checked again at the consumer chatbot", lightCell(after.light)) : null));
+    },
   },
   {
     eyebrow: "Follow-on content",
     title: "Anything written from privileged material stays privileged",
+    say: "Once advice goes into a chat, the AI's summaries of it are privileged too, even if they look harmless.",
     body: [
-      "Once counsel's advice enters a conversation, everything the AI writes from it, even a summary with no names or labels, is treated as privileged too.",
-      "So the summary below can't be shared with a broad team space, although on its own it looks harmless. Only counsel can release a conversation.",
+      "Once counsel's advice enters a conversation, everything the AI writes from it, even a summary with no names or labels, is treated as privileged too. So the summary below can't be shared with a broad team space, although on its own it looks harmless.",
+      "The check also reads each message together with the previous few, so advice split across several innocent-looking messages is still caught. Only an attorney can release a conversation, and the release is logged.",
     ],
     demo: async () => {
       const summary = "Summary: hold firm on the indemnity cap; uncapped terms are too risky.";
@@ -1893,8 +2046,28 @@ const TOUR_STEPS = [
     },
   },
   {
+    eyebrow: "Under the hood",
+    title: "Fixed rules first, AI with limits, tested on every change",
+    say: "The rules set a floor, the AI can only add caution except in narrow logged cases, and every change must pass 60 test cases.",
+    body: [
+      "Fixed rules do the first pass: they spot lawyers, forwarded emails, advice language, litigation terms and labels. They can't read context, though: “Dana's birthday is Thursday” and “Dana advised against signing” both name a lawyer. So Claude reads the message as well, three times at send time, and must quote the words behind every score. It can lift a “Review needed” only when all three readings agree; it can never lift a block, and any error means “Review needed”.",
+      "Every change is tested on 60 written cases and adopted only if no more privileged content gets through than before.",
+    ],
+    demo: async () => el("div", { class: "demo-stack" },
+      el("div", { class: "dest-table" },
+        factRow("If anything fails or times out", "Error, refusal or bad output", lightCell("yellow")),
+        factRow("Rules say likely privileged", "The AI can't overrule them", stat("Floor")),
+        factRow("The three readings disagree", "The most cautious one wins", stat("Cautious"))),
+      el("div", { class: "mini-log" },
+        el("div", { class: "ml-row head" }, el("span", {}, "Tested on 60 cases"), el("span", {}, "Correct"), el("span", {}, "Missed")),
+        [["Rules only", "93.3%", "2.9%"], ["Rules + Claude Sonnet 5.5", "91.7%", "0.0%"]]
+          .map(([a, b, c]) => el("div", { class: "ml-row" }, el("b", {}, a), el("span", {}, b), el("code", {}, c)))),
+      el("p", { class: "demo-note" }, "“Missed” is privileged content shown as Clear. Both caught every case that should be blocked; with Claude, false alarms fell from 20% to 8%.")),
+  },
+  {
     eyebrow: "The record",
     title: "Every decision leaves a privilege log, never the text",
+    say: "Counsel gets a full record of every decision, without the log itself becoming a copy of privileged material.",
     body: [
       "Each check is logged with the time, the destination, the outcome, the rule that applied, and any attorney or matter named. The message itself is stored only as a fingerprint (a SHA-256 hash), so the log reveals nothing privileged.",
       "Counsel can export it as a spreadsheet.",
@@ -1914,7 +2087,9 @@ async function renderTourStep() {
   const done = i >= n;
   $("#tour-count").textContent = done ? "Tour complete" : `Step ${i + 1} of ${n}`;
   $("#tour-bar").style.width = `${(Math.min(i + 1, n) / n) * 100}%`;
-  $("#tour-dots").replaceChildren(...TOUR_STEPS.map((_, k) => el("i", { class: k === i ? "on" : k < i ? "past" : "" })));
+  $("#tour-dots").replaceChildren(...TOUR_STEPS.map((st, k) => el("button", {
+    type: "button", class: k === i ? "on" : k < i ? "past" : "", title: st.eyebrow, "aria-label": `Step ${k + 1}: ${st.eyebrow}`,
+    on: { click: () => { tour.i = k; renderTourStep(); } } })));
   $("#tour-back").disabled = i === 0;
   $("#tour-back").hidden = done;
   $("#tour-next").hidden = done;
@@ -1924,7 +2099,7 @@ async function renderTourStep() {
     stage.replaceChildren(el("div", { class: "tour-finish" },
       el("span", { class: "hero-mark" }, el("i"), el("i"), el("i")),
       el("h2", {}, "That's the whole idea"),
-      el("p", {}, "Check before you send. Where it's going matters. Anything derived from privileged material stays privileged. Every decision is on the record."),
+      el("p", {}, "Check before you send. Substance, not labels. Where it's going matters. Blocked comes with a safe way forward. Anything derived from privileged material stays privileged. Every decision is on the record."),
       el("div", { class: "row center" },
         el("button", { class: "btn primary", on: { click: () => { showChat(); newSession(); } } }, "Start a chat"),
         el("button", { class: "btn", on: { click: showScenarios } }, "See example cases"),
@@ -1939,6 +2114,7 @@ async function renderTourStep() {
       el("h2", {}, st.title),
       st.body.map((b) => el("p", {}, b)),
       st.bullets ? el("ul", { class: "tour-bullets" }, st.bullets.map(([b, rest]) => el("li", {}, el("b", {}, b), ": ", rest))) : null,
+      st.say ? el("div", { class: "tour-say" }, el("span", {}, "In one sentence"), el("p", {}, st.say)) : null,
       st.note ? el("p", { class: "tour-note" }, st.note) : null),
     demoSlot));
   try {

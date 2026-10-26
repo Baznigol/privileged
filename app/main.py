@@ -266,8 +266,21 @@ def compare(req: EvaluateRequest) -> list[dict]:
              "light": v.light.value, "level": v.privilege_level.value} for v in verdicts]
 
 
+def _check_model_choice(req: ChatRequest) -> None:
+    """A model picked in the composer must be one the saved key can use."""
+    if req.model is None:
+        return
+    try:
+        ids = {m["id"] for m in ai_settings.available_models(req.model.provider)}
+    except ai_settings.SettingsError as exc:
+        raise HTTPException(400, str(exc))
+    if req.model.id not in ids:
+        raise HTTPException(400, f"{req.model.id} isn't available with the saved key.")
+
+
 def _process_chat(req: ChatRequest, user: dict) -> ChatResponse:
     """One send through the gate. Used by the chat endpoint and by approved review requests."""
+    _check_model_choice(req)
     session = _session_or_404(req.session_id)
     _check_destination(req.destination_id)
     attestation_error = None
@@ -323,7 +336,7 @@ def _process_chat(req: ChatRequest, user: dict) -> ChatResponse:
                        light=verdict.light.value, text=req.text, reason=OVERRIDE_REASONS.get(req.override_reason, req.override_reason))
 
     dest = get_destination(req.destination_id)
-    answer = provider_reply(session.messages, req.text, dest, session.context)
+    answer = provider_reply(session.messages, req.text, dest, session.context, model=req.model, effort=req.effort)
     taint.add_message(session.id, "user", req.text, req.destination_id, verdict.privilege_level)
     taint.add_message(session.id, "assistant", answer, req.destination_id, Level.none)
     verdict.session_taint = taint.get_session(session.id).taint

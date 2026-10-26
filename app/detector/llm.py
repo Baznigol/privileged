@@ -31,6 +31,23 @@ PROMPT_VERSION = PROMPTS["v1"]
 PROMPT_PATH = PROMPT_DIR / f"{PROMPT_VERSION}.txt"
 
 
+# Token usage across classifier calls in this process (the eval runner reports cost from it).
+import threading
+USAGE = {"calls": 0, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
+_usage_lock = threading.Lock()
+
+
+def _record_usage(usage) -> None:
+    if usage is None:
+        return
+    with _usage_lock:
+        USAGE["calls"] += 1
+        USAGE["input"] += getattr(usage, "input_tokens", 0) or 0
+        USAGE["output"] += getattr(usage, "output_tokens", 0) or 0
+        USAGE["cache_read"] += getattr(usage, "cache_read_input_tokens", 0) or 0
+        USAGE["cache_write"] += getattr(usage, "cache_creation_input_tokens", 0) or 0
+
+
 class DetectorError(Exception):
     """Timeout, API error, refusal, truncation or invalid output. Callers fail to Yellow."""
 
@@ -86,6 +103,7 @@ def _call_anthropic(text: str, mode: str, version: str) -> _LLMScores:
         raise DetectorError(f"classifier call failed: {type(exc).__name__}") from exc
     except Exception as exc:  # validation errors and anything unexpected
         raise DetectorError(f"classifier output invalid: {type(exc).__name__}") from exc
+    _record_usage(getattr(response, "usage", None))
     if response.stop_reason in ("refusal", "max_tokens") or response.parsed_output is None:
         raise DetectorError(f"classifier stopped: {response.stop_reason}")
     return response.parsed_output

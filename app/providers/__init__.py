@@ -15,7 +15,10 @@ def system_prompt(context: list[ContextItem]) -> str:
     return "\n\n".join(parts)
 
 
-def reply(history: list[Message], text: str, dest: Destination, context: list[ContextItem] | None = None) -> str:
+def reply(history: list[Message], text: str, dest: Destination, context: list[ContextItem] | None = None,
+          *, model=None, effort: str | None = None) -> str:
+    """The reply. A local destination answers with its own model; otherwise the composer's choice
+    (model, effort) if given and valid, else the default from settings."""
     context = context or []
     if dest.type == "local" and dest.model:
         from app.providers.ollama_provider import chat as local_chat
@@ -23,15 +26,16 @@ def reply(history: list[Message], text: str, dest: Destination, context: list[Co
         return local_chat(dest.model, history, text, system_prompt(context))
     from app.ai_settings import effective_chat_provider
 
-    provider = effective_chat_provider()
+    provider = model.provider if model else effective_chat_provider()
+    model_id = model.id if model else None
     if provider == "anthropic":
         from app.providers.anthropic_provider import chat
 
-        return chat(history, text, dest.label, system_prompt(context))
+        return chat(history, text, dest.label, system_prompt(context), model=model_id, effort=effort)
     if provider == "openai":
         from app.providers.openai_provider import chat as openai_chat
 
-        return openai_chat(history, text, dest.label, system_prompt(context))
+        return openai_chat(history, text, dest.label, system_prompt(context), model=model_id, effort=effort)
     from app.providers.simulated_provider import chat as simulated
 
     return simulated(history, text, dest.label, context)

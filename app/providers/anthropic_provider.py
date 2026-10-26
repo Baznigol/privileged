@@ -21,15 +21,16 @@ def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=get_settings().anthropic_api_key)
 
 
-def chat(history: list[Message], text: str, destination_label: str, extra_system: str = "") -> str:
+def chat(history: list[Message], text: str, destination_label: str, extra_system: str = "",
+         *, model: str | None = None, effort: str | None = None) -> str:
     messages = [{"role": m.role, "content": m.text} for m in history] + [{"role": "user", "content": text}]
     try:
         response = _client().messages.create(
-            model=get_settings().chat_model,
+            model=model or get_settings().chat_model,
             max_tokens=4096,
             system=SYSTEM + ("\n\n" + extra_system if extra_system else ""),
             messages=messages,
-            output_config={"effort": "low"},
+            output_config={"effort": effort or "medium"},
         )
     except anthropic.APIError as exc:
         return f"(The assistant could not reply: {type(exc).__name__}.)"
