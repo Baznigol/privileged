@@ -7,7 +7,7 @@
 <style>
   @font-face { font-family: "Inter"; font-weight: 400 700; src: url(../../web/fonts/inter-400-700.woff2) format("woff2"); }
 
-  /* Typeset after modern model system cards: one sans face, regular-weight headings, dark-grey
+  /* Typeset after modern model system cards: one sans face, regular-weight headings, dark-gray
      body text, quiet tables (hairline rows, light header, rounded frame), captions above. */
   :root {
     --ink: #000; --body: rgba(0,0,0,.72); --muted: rgba(0,0,0,.5); --line: rgba(0,0,0,.12); --wash: rgba(0,0,0,.04);
@@ -151,7 +151,7 @@
       <tr><td><i>Heppner</i></td><td>A destination's terms are decisive: a provider that may disclose makes the tool <i>exposed</i> (rule WV-01). Pasting counsel's advice is the core risk. Its dicta supports a counsel-directed workspace.</td></tr>
       <tr><td><i>Warner</i></td><td>Work product may survive disclosures that waive privilege. Privileged treats them alike for now, conservatively, and flags the question.</td></tr>
       <tr><td><i>Upjohn</i></td><td>Business people's messages to counsel can be privileged; raw facts sent to counsel are not. Facts-only scenarios stay <i>Clear</i>.</td></tr>
-      <tr><td><i>Kovel</i></td><td>An attorney can confirm that AI use is at counsel's direction (KV-01), upgrading an enterprise tool to protected. Untested for AI, and labelled as such.</td></tr>
+      <tr><td><i>Kovel</i></td><td>An attorney can confirm that AI use is at counsel's direction (KV-01), upgrading an enterprise tool to protected. Untested for AI, and labeled as such.</td></tr>
       <tr><td><i>Hickman</i>; Rule 26(b)(3)</td><td>Litigation preparation is protected even with no lawyer in the message (WP-01).</td></tr>
       <tr><td><i>Kellogg Brown &amp; Root</i></td><td>Mixed business and legal messages get human review (DP-01); no single circuit's test is hard-coded.</td></tr>
     </table></div>
@@ -197,7 +197,7 @@
   <p>Three inputs produce one light. All thresholds live in a configuration file (<span class="mono">config/policy.yaml</span>) and change only through the evaluation process in Section 6.</p>
 
   <h3>4.1 Reading the content: the rules detector</h3>
-  <p>The rules detector is deterministic and fast, and it is the system's floor. It parses each message into blocks: the message itself, and each forwarded or quoted email inside it (recognised by markers such as "Forwarded message" and by From/To/Cc headers). Each block is judged on its own date, against a <b>dated roster</b> of who held which role when. A lawyer who used to work in sales is not counsel for an email from that period; a "Deal Counsel" nickname on a sales manager does not make her a lawyer; and someone who has left the company is a third party after their departure date. Outside counsel are recognised by firm and email domain, and recipients covered by a common-interest agreement are not treated as third parties (CI-01).</p>
+  <p>The rules detector is deterministic and fast, and it is the system's floor. It parses each message into blocks: the message itself, and each forwarded or quoted email inside it (recognized by markers such as "Forwarded message" and by From/To/Cc headers). Each block is judged on its own date, against a <b>dated roster</b> of who held which role when. A lawyer who used to work in sales is not counsel for an email from that period; a "Deal Counsel" nickname on a sales manager does not make her a lawyer; and someone who has left the company is a third party after their departure date. Outside counsel are recognized by firm and email domain, and recipients covered by a common-interest agreement are not treated as third parties (CI-01).</p>
   <p>Within each block, the detector looks for relayed advice ("Legal says…", "counsel advised…"), advice and risk language, litigation markers ("litigation hold", "anticipation of litigation") and privilege labels. A bare word "privileged" counts as a label only in label form, so "we're privileged to welcome our interns" does not. Each finding becomes a score for one element of the privilege test, with the matching words kept as evidence.</p>
   <div class="table">
     <p class="cap">Table 2: Content elements, each scored 0–1 with quoted evidence</p>
@@ -256,7 +256,7 @@
   <div class="table">
     <p class="cap">Table 5: The three constraints in v2</p>
     <div class="frame"><table>
-      <tr><th style="width:21%">Constraint</th><th>Behaviour</th><th style="width:30%">Purpose</th></tr>
+      <tr><th style="width:21%">Constraint</th><th>Behavior</th><th style="width:30%">Purpose</th></tr>
       <tr><td>Evidence check</td><td>A score above the <i>possible</i> floor (0.4) counts in full only if the model quotes words that actually appear in the text. An unquoted score is capped at the floor.</td><td>No escalation without evidence, and no silent disappearance of a real signal.</td></tr>
       <tr><td>Three readings</td><td>At send time the text is read three times in parallel. If all three reach the same level, their median scores are used; if they disagree, the most cautious reading wins.</td><td>Agreement becomes a confidence signal.</td></tr>
       <tr><td>Bounded downgrade</td><td>The model may lower only <i>possible</i> to <i>none</i>, only at send time, only when all readings agree, the rules' signal is weak (AC-01 and WP-01 below 0.7), and there is no label or mixed purpose. It never lowers <i>likely</i>.</td><td>Clears a lawyer mentioned socially without risking a miss.</td></tr>
@@ -309,7 +309,7 @@
     </table></div>
     <p class="note">Three repeats per scenario for model runs (218 and 655 model calls for Sonnet v1 and v2). Cost at list price.</p>
   </div>
-  <p><b>What the results show.</b> With Claude Sonnet 5.5, both versions catch every expected block and miss no privileged content. That includes the one case the rules alone miss, a request to counsel by first name only. v2 cuts false flags from 20% to 8%: its bounded downgrade cleared exactly the three look-alikes it was designed for (a lawyer organising a charity run, a birthday card for counsel, a rescheduled lunch with outside counsel), and its three readings disagreed on only one scenario. v1 also suffered one detector error, which fell back to <i>Review needed</i> as designed. The small local model shows the other side: its readings were noisy, so the cautious handling of split readings kept it safe (no misses) at the cost of many false flags. A model check is only as useful as the model, and the constraints make a weak model safe rather than good.</p>
+  <p><b>What the results show.</b> With Claude Sonnet 5.5, both versions catch every expected block and miss no privileged content. That includes the one case the rules alone miss, a request to counsel by first name only. v2 cuts false flags from 20% to 8%: its bounded downgrade cleared exactly the three look-alikes it was designed for (a lawyer organizing a charity run, a birthday card for counsel, a rescheduled lunch with outside counsel), and its three readings disagreed on only one scenario. v1 also suffered one detector error, which fell back to <i>Review needed</i> as designed. The small local model shows the other side: its readings were noisy, so the cautious handling of split readings kept it safe (no misses) at the cost of many false flags. A model check is only as useful as the model, and the constraints make a weak model safe rather than good.</p>
   <p>Rules alone score slightly higher on accuracy (93.3%) than Sonnet v2 (91.7%), but they do so with a miss: they show one privileged message as <i>Clear</i>. Measured on the metric that matters, the model check is strictly safer.</p>
 
   <h3>6.4 Promotion gate and calibration</h3>

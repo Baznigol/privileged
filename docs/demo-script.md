@@ -62,7 +62,7 @@ Screen: the empty chat, "How can I help, Tom?"
 
 ## If something goes wrong
 
-- **The light stays grey:** the live check runs as you type; click into the text box and type a space.
+- **The light stays gray:** the live check runs as you type; click into the text box and type a space.
 - **"Ask a lawyer" doesn't appear:** you're signed in as an attorney. Bottom left → **Sign out** (back to Tom Becker).
 - **Export menu is empty:** export from the AI's reply, not your own message.
 - **Ollama isn't running:** the "Send it to … on this device" option just won't show. Nothing else changes.

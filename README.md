@@ -98,7 +98,7 @@ Reports are written to [`evals/reports/`](evals/reports/). Latest results on the
 | **Rules + Claude Sonnet 5.5, v2** | **91.7%** | **100%** | **0.0%** | **8.0%** | $1.99 |
 
 - **Rules only** miss one documented case: a request to counsel by first name only. Claude catches it.
-- **v2** (the bounded model check, D-030) cleared exactly the three look-alikes it was designed for: a lawyer organising a charity run, a birthday card for counsel, and a rescheduled lunch with outside counsel. It passed the promotion gate (miss rate 0.0% → 0.0%). Full report: [`evals/reports/2026-10-26-compare-full-pipeline.md`](evals/reports/2026-10-26-compare-full-pipeline.md).
+- **v2** (the bounded model check, D-030) cleared exactly the three look-alikes it was designed for: a lawyer organizing a charity run, a birthday card for counsel, and a rescheduled lunch with outside counsel. It passed the promotion gate (miss rate 0.0% → 0.0%). Full report: [`evals/reports/2026-10-26-compare-full-pipeline.md`](evals/reports/2026-10-26-compare-full-pipeline.md).
 - **A small local model** (llama3.2) also held the miss rate at 0%, but flagged far more clean content (36% → 28%).
 
 Costs are at list price.
@@ -135,4 +135,4 @@ docs/           rulebook, decision log, research notes, demo script and briefing
 
 ## Credits
 
-Interface patterns adapted from beUI (MIT); see [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md). Fonts: Inter, Source Serif 4 and IBM Plex Mono, under the SIL Open Font License (licence files in `web/fonts/`).
+Interface patterns adapted from beUI (MIT); see [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md). Fonts: Inter, Source Serif 4 and IBM Plex Mono, under the SIL Open Font License (license files in `web/fonts/`).

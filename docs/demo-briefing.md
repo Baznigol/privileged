@@ -191,7 +191,7 @@ No. It's triage: it flags risk and explains why, and every screen says counsel m
 - A dated roster: someone who was in sales until last year isn't counsel for an email from then.
 - Former employees count as third parties after they leave.
 - "Deal Counsel" as a sales nickname doesn't make someone a lawyer.
-- Outside counsel are recognised by firm and domain.
+- Outside counsel are recognized by firm and domain.
 - Attorneys can add people in the app, and it takes effect immediately.
 
 **"What about privilege versus work product?"**
@@ -252,7 +252,7 @@ Answer honestly, in your own words. A good frame: you designed the legal logic, 
 
 | Problem | Fix |
 |---|---|
-| The light stays grey | Click in the message box and type a space; it checks as you type. |
+| The light stays gray | Click in the message box and type a space; it checks as you type. |
 | "Ask a lawyer" doesn't appear | You're signed in as an attorney. Bottom left → **Sign out** (back to Tom). |
 | Approve isn't available on Reviews | You're Tom. Bottom left → click **Dana Ruiz** → password `page`. |
 | A local model replies with an error | Ollama may have stopped. Switch destination to **Counsel-directed workspace** and carry on. |

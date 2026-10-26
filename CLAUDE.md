@@ -288,7 +288,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 ## UI spec (chat test bench)
 
 - **Look and feel: modern AI-chat style (ChatGPT-like), with our own branding.** Users should feel at home in it instantly:
-  - Light, Harvey-inspired theme (D-032): warm ivory canvas, ink-black sidebar, warm grey scale with semantic tokens, ink as the only accent, serif page titles (Source Serif 4) over Inter. Our own name, mark and fonts; never Harvey's. A light/dark toggle sits at the top right (D-033); dark mode uses the same tokens with Harvey's dark mapping.
+  - Light, Harvey-inspired theme (D-032): warm ivory canvas, ink-black sidebar, warm gray scale with semantic tokens, ink as the only accent, serif page titles (Source Serif 4) over Inter. Our own name, mark and fonts; never Harvey's. A light/dark toggle sits at the top right (D-033); dark mode uses the same tokens with Harvey's dark mapping.
   - Empty state: a centered greeting ("How can I help, Richard?") with the composer below it; after the first message, the thread fills the page and the composer docks to the bottom.
   - Composer: a wide, fully rounded pill. `+` attach button on the left, placeholder text, then a destination dropdown (in place of a model picker), a mic icon (visual only in v1), and a round accent-colored send button on the right.
   - Collapsible left sidebar with the session list; minimal top bar.

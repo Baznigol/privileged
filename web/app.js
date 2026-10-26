@@ -812,7 +812,7 @@ function blockCauses(v) {
     if (c.length) causes.push({ rule: "AC-01", text: "A lawyer is involved", quotes: c });
     if (a.length) causes.push({ rule: "AC-03", text: "It gives or asks for legal advice", quotes: a });
     if (w.length) causes.push({ rule: "WP-01", text: "It's litigation work product", quotes: w });
-    if (m.length) causes.push({ rule: "MK-01", text: "It's labelled privileged (a label alone isn't decisive)", quotes: m });
+    if (m.length) causes.push({ rule: "MK-01", text: "It's labeled privileged (a label alone isn't decisive)", quotes: m });
   }
   const dest = destById(v.destination_id) || {};
   if (v.rule_ids.includes("WV-01")) causes.push({ rule: "WV-01", text: `${dest.label} is a consumer tool whose terms let the provider disclose what you send, so sending it could waive privilege.` });
@@ -1515,7 +1515,7 @@ function applyTheme(theme) {
   labelThemeToggle();
 }
 
-/** Switch themes: a circle grows from the button where supported, otherwise a quick colour fade. */
+/** Switch themes: a circle grows from the button where supported, otherwise a quick color fade. */
 function toggleTheme(e) {
   haptic();
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -1926,7 +1926,7 @@ const TOUR_STEPS = [
         factRow("Sprint notes, to a consumer chatbot", "Ordinary business content", lightCell("green")),
         factRow("A “Privileged” label on lunch plans", "A label is noted, so a person takes a look", lightCell("yellow")),
         factRow("Counsel's advice, to a consumer chatbot", "Privileged, and the tool can disclose it", lightCell("red"))),
-      el("p", { class: "demo-note" }, "The light never relies on colour alone: the words carry the meaning.")),
+      el("p", { class: "demo-note" }, "The light never relies on color alone: the words carry the meaning.")),
   },
   {
     eyebrow: "What it checks",

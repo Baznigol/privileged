@@ -21,7 +21,7 @@
   --text-2: var(--g800);
   --muted: var(--g600);
   --faint: var(--g500);
-  /* One accent: ink. The lights keep their colours. */
+  /* One accent: ink. The lights keep their colors. */
   --accent: var(--ink);
   --accent-hover: var(--g800);
   --green: #15803d;
@@ -809,7 +809,7 @@ button.user-row:hover, button.user-row[aria-expanded="true"] { background: var(-
 .cb-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .cb-exp { color: var(--muted); font-size: 13px; flex-shrink: 0; }
 
-/* Sidebar: no coloured dots; the description under each chat already says what it is. */
+/* Sidebar: no colored dots; the description under each chat already says what it is. */
 .session-item .dot { display: none; }
 .gate-chip::before { background: #5a5a62; }
 .gate-chip.full::before { background: var(--green); }
@@ -893,14 +893,14 @@ button.gate-chip:hover { color: var(--ivory); border-color: rgba(250, 250, 249, 
 .topbar .icon-btn:hover { background: var(--g100); color: var(--text); }
 .taint-badge { background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: 6px; }
 
-/* Thread: plain assistant text; user turns in a soft grey bubble. */
+/* Thread: plain assistant text; user turns in a soft gray bubble. */
 .msg.assistant { display: flex; }
 .msg-mark { display: none; }
 .msg.assistant .bubble { color: var(--text); font-size: 15px; line-height: 1.7; }
 .msg.user .bubble { background: var(--g100); color: var(--text); border-radius: 10px; padding: 10px 16px; }
 .thread > .notice { margin-left: 0; }
 
-/* Composer: light grey, square send button. */
+/* Composer: light gray, square send button. */
 .composer { background: var(--g100); border: 1px solid var(--g200); border-radius: 12px; box-shadow: none; }
 .composer:focus-within { border-color: var(--g300); background: var(--composer-focus); box-shadow: none; }
 .composer textarea, #input { color: var(--text); }
@@ -968,9 +968,9 @@ button.gate-chip:hover { color: var(--ivory); border-color: rgba(250, 250, 249, 
 
 /* =====================================================================
    Dark mode (D-033): the same semantic tokens, with Harvey's dark mapping —
-   ink canvas, ivory text, the grey scale reversed. Set on <html data-theme>.
+   ink canvas, ivory text, the gray scale reversed. Set on <html data-theme>.
    ===================================================================== */
-/* The sidebar is ink in both themes, so it keeps the light-theme scale for its own greys. */
+/* The sidebar is ink in both themes, so it keeps the light-theme scale for its own grays. */
 .sidebar { --ivory: #fafaf9; --g100: #f2f1f0; --g200: #e5e5e3; --g300: #cccac6; --g400: #adaba5; --g500: #8f8b85;
   --g600: #706d66; --g700: #524f49; --g800: #33312c; --g900: #1f1d1a; --ink: #0f0e0d; }
 html[data-theme="dark"] {
@@ -1001,7 +1001,7 @@ html[data-theme="dark"] .theme-toggle .moon { opacity: 1; transform: none; }
 .theme-toggle:active { transform: scale(0.88); }
 /* Haptic helper for iOS (a native switch gives a tap); never visible. */
 .haptic-switch { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; left: -100px; }
-/* The switch-over: a circle grows from the button (View Transitions), else a quick colour fade. */
+/* The switch-over: a circle grows from the button (View Transitions), else a quick color fade. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 html.theme-fade, html.theme-fade * { transition: background-color 240ms var(--ease-out), border-color 240ms var(--ease-out), color 240ms var(--ease-out) !important; }
 @media (prefers-reduced-motion: reduce) {
@@ -1154,7 +1154,7 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
   .drawer { top: 0; right: 0; bottom: 0; width: 100vw; max-width: 100vw; border-radius: 0; border: 0; }
 }
 
-/* Empty states: centred outline icon, short title, one quiet sentence. */
+/* Empty states: centered outline icon, short title, one quiet sentence. */
 .empty-note { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 56px 16px; }
 .empty-note svg { width: 26px; height: 26px; color: var(--faint); margin-bottom: 8px; stroke-width: 1.6; }
 .empty-note b { font-family: var(--font); font-size: 16px; font-weight: 500; color: var(--text); }
@@ -1198,7 +1198,7 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .ml-row.head { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12.5px; color: var(--muted); }
 .checklist li > .ck-q { flex-direction: row; align-items: baseline; justify-content: space-between; font-size: 14.5px; }
 .doc-label { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 400; color: var(--muted); margin: 0 0 8px 2px; }
-/* Tour checklist: the grey detail and the answer a step smaller than the question. */
+/* Tour checklist: the gray detail and the answer a step smaller than the question. */
 .ck-detail { font-size: 14px; line-height: 1.5; margin-top: 3px; }
 .ck-ans { font-size: 12.5px; }
 
@@ -1258,7 +1258,7 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .taint-badge[data-level="possible"] .dot { box-shadow: 0 0 0 3px var(--yellow-bg); }
 .taint-badge[data-level="possible"]:hover { background: var(--yellow-bg); }
 
-/* The badge's colour follows where the chat is going (D-039): red not protected, amber partly, green protected. */
+/* The badge's color follows where the chat is going (D-039): red not protected, amber partly, green protected. */
 .taint-badge[data-tone="exposed"] { color: var(--red); border-color: var(--red-line); }
 .taint-badge[data-tone="exposed"] .dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-bg); }
 .taint-badge[data-tone="exposed"]:hover { background: var(--red-bg); }
@@ -1269,7 +1269,7 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .taint-badge[data-tone="protected"] .dot { background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
 .taint-badge[data-tone="protected"]:hover { background: var(--green-bg); }
 
-/* Thinking stream (D-041): soft grey words with a slow shimmer, stepping through the checks. */
+/* Thinking stream (D-041): soft gray words with a slow shimmer, stepping through the checks. */
 .msg.thinking { display: block; }
 .think-line { padding: 4px 0 2px; min-height: 24px; }
 .think-word { display: inline-block; font-size: 15px; letter-spacing: -0.005em; color: transparent;
