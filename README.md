@@ -89,16 +89,19 @@ python -m evals.run_evals                   # rules + Claude (needs ANTHROPIC_AP
 python -m evals.calibrate                   # threshold sensitivity report
 ```
 
-Reports are written to [`evals/reports/`](evals/reports/). Rules only, latest run:
+Reports are written to [`evals/reports/`](evals/reports/). Latest results on the 60 scenarios (model runs: 3 repeats per scenario, majority light scored):
 
-| Metric | Result |
-|---|---|
-| Every expected Block caught (red recall) | 100% |
-| Overall accuracy | 93.3% |
-| Privileged content shown Clear (miss rate) | 2.9% (one documented gap: a request to counsel by first name only) |
-| Clean content flagged | 12.0% (look-alikes the model step is meant to clear) |
+| Check | Accuracy | Every Block caught | Privileged shown Clear (miss rate) | Clean content flagged | Cost |
+|---|---|---|---|---|---|
+| Rules only | 93.3% | 100% | 2.9% | 12.0% | — |
+| Rules + Claude Sonnet 5.5, v1 | 85.0% | 100% | 0.0% | 20.0% | $0.66 |
+| **Rules + Claude Sonnet 5.5, v2** | **91.7%** | **100%** | **0.0%** | **8.0%** | $1.99 |
 
-The full pipeline with Claude has not been run yet. A comparison of the model step on a small local model (llama3.2) is in `evals/reports/`: the miss rate held at 0%, and false flags fell from 36% to 28%.
+- **Rules only** miss one documented case: a request to counsel by first name only. Claude catches it.
+- **v2** (the bounded model check, D-030) cleared exactly the three look-alikes it was designed for: a lawyer organising a charity run, a birthday card for counsel, and a rescheduled lunch with outside counsel. It passed the promotion gate (miss rate 0.0% → 0.0%). Full report: [`evals/reports/2026-10-26-compare-full-pipeline.md`](evals/reports/2026-10-26-compare-full-pipeline.md).
+- **A small local model** (llama3.2) also held the miss rate at 0%, but flagged far more clean content (36% → 28%).
+
+Costs are at list price.
 
 ## Project layout
 
