@@ -1,45 +1,135 @@
 # Privileged
 
-A traffic-light gate that sits between a user and an AI assistant. Before content reaches the model, it shows 🟢 **Clear**, 🟡 **Review needed** or 🔴 **Blocked**, with a plain-English reason, when sending it could risk waiving attorney-client privilege or work-product protection.
+**A privilege gate for AI tools.** Before anything is sent to an AI assistant, Privileged shows a light (**Clear**, **Review needed** or **Blocked**) with a plain-English reason, whenever sending it could risk waiving attorney-client privilege or work-product protection. When it stops something, it offers the safe way to do the same work.
 
-> **Risk triage only. Not legal advice. Privilege determinations are made by counsel.**
+> **Risk triage, not legal advice.** Privilege determinations are made by counsel.
+>
+> All data here is synthetic. *Bramblewood Networks, Inc.*, its people and *Pell & Quarry LLP* are fictional.
 
-All data in this repository is synthetic. "Bramblewood Networks, Inc." and "Pell & Quarry LLP" are fictional.
+## Why
 
-## Status
+In *United States v. Heppner* (S.D.N.Y. Feb. 2026), a court held that a defendant's exchanges with a consumer AI chatbot were neither privileged nor work product: the provider's privacy policy allowed it to disclose user data, and feeding counsel's advice into the tool risked waiving privilege over the advice itself. People now paste legal work into AI tools every day. The mistake happens in the moment, so the check should too.
 
-Working end to end: rules detector, Claude detector (used when an API key is set), pure policy engine, session taint, privilege log, and the chat test bench. 40 eval scenarios. Rules-only baseline: see `evals/reports/`.
+## How it decides
 
-Not yet: a full-pipeline eval run with the Claude detector (needs an API key), the demo script and recording (M4), and the open `TODO(legal)` / `TODO(verify)` items in `docs/rulebook.md`.
+Three questions, one light:
 
-## Layout
+1. **How privileged is the content?** (*none / possible / likely*) The gate scores the elements of the privilege test, quoting the words behind each one:
+   - a lawyer is involved, checked against a dated roster of who was counsel when;
+   - it's confidential;
+   - it gives or asks for legal advice;
+   - it was prepared for litigation.
 
-- `docs/rulebook.md`: the legal spec (doctrine → rule IDs → signals → lights)
-- `docs/decisions.md`: decision log
-- `config/`: thresholds, destination profiles, fictional legal team
-- `evals/scenarios/`: one YAML file per test scenario
-- `app/`, `web/`: the gate and the chat test bench (Milestones 2–3)
+   A "Privileged & Confidential" label is evidence, never proof. A legal question with no lawyer involved has nothing to waive.
+2. **How safe is the destination?** (*protected / partial / exposed*) Each AI tool is profiled by its terms:
+   - confidentiality;
+   - whether the provider may disclose what you send (the *Heppner* fact);
+   - training on inputs;
+   - audience;
+   - whether counsel directed its use.
+3. **What has this chat already seen?** Once privileged material enters a chat, everything derived from it, including the AI's own replies, carries that status until a lawyer releases it. Recent messages are read together, so advice split across several messages is still caught.
 
-## Setup
+| Content \ Destination | protected | partial | exposed |
+|---|---|---|---|
+| none | Clear | Clear | Clear |
+| possible | Clear | Review needed | Review needed |
+| likely | Clear | Review needed | **Blocked** |
+
+**Fail-safes:**
+- Any error results in Review needed, never Clear.
+- Deterministic rules are the floor: a model can add warnings but can't clear what the rules flag as likely privileged.
+- The check itself can run with no network at all (rules only, or a local model), because sending text to a classifier is a disclosure too.
+
+The full legal spec is in [`docs/rulebook.md`](docs/rulebook.md); every design choice is in [`docs/decisions.md`](docs/decisions.md).
+
+## Features
+
+- **Live light in the composer** as you type, with the reason and the quoted evidence in a side panel.
+- **Fixes, not just blocks:**
+  - send it to a counsel-directed workspace;
+  - send it to a model on your own computer;
+  - start a fresh chat;
+  - send it without the privileged parts.
+- **Roles:**
+  - Only an attorney can confirm counsel direction (the *Kovel* theory, untested for AI) or release a chat.
+  - Employees use **Ask a lawyer**; requests land on a **Reviews** page.
+  - "Send anyway" needs a logged reason, and an attorney reviews it.
+- **Privilege log** of every decision, storing a fingerprint of the text, never the text itself. Exportable as CSV.
+- **Private chat titles:** chats that hold privileged material show a privilege-log-style description instead of their title.
+- **People:** attorneys add attorneys, outside counsel, legal staff and employees, and record departures. Changes count in the check immediately.
+- **AI models:**
+  - Claude and ChatGPT keys, with a picker of the models each key can use.
+  - Local models via [Ollama](https://ollama.com), offered only if they load.
+- **60 written test scenarios**, with a guided tour and an example-case browser built on them.
+- Light and dark mode.
+
+## Quick start
+
+Requires Python 3.11+.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env            # add ANTHROPIC_API_KEY to enable the model; leave blank for offline mode
-python -m app.check_api         # confirms the key works (one short fictional sample)
-uvicorn app.main:app --reload   # http://localhost:8000
-pytest
-python -m evals.run_evals --rules-only
+cp .env.example .env                       # optional: add ANTHROPIC_API_KEY / OPENAI_API_KEY
+.venv/bin/uvicorn app.main:app --port 8000  # then open http://localhost:8000
 ```
 
-## Signing in
+With no API key the app runs fully offline: the privilege check uses the rules, and chat replies are simulated (or come from a local Ollama model if you pick one).
 
-The app opens as **Tom Becker**, an employee, so you can start straight away. To act as someone else (an attorney, say), open the menu at the bottom left, click their name and enter the shared demo password **`page`** (set by `DEMO_PASSWORD` in `.env`). **Sign out** returns you to Tom. This is a demo stand-in for company sign-in (SSO); the server still enforces who may do what. Attorneys can add people (bottom-left menu → **Add person**) and mark them as having left; people added in the app are stored in `config/roster_local.yaml`, which is not committed.
+**Demo accounts.** The app opens as **Tom Becker**, an employee. To act as someone else, such as **Dana Ruiz** (an attorney), click their name in the menu at the bottom left and enter the shared demo password **`page`** (`DEMO_PASSWORD` in `.env`). **Sign out** returns you to Tom. This stands in for company sign-in; it is not production authentication.
 
-## Local models
+**Try it:** open **Guided tour** (six short steps with live examples), then **Example cases**, and press **Try it** on any case.
 
-If [Ollama](https://ollama.com) is running on this machine, its installed models appear in the destination picker under "On this device". They count as a protected destination, because nothing leaves your computer.
+## Tests and evals
 
-## Try it
+```bash
+pytest                                      # unit and API tests
+python -m evals.run_evals --rules-only      # the 60 scenarios, rules only (offline)
+python -m evals.run_evals                   # rules + Claude (needs ANTHROPIC_API_KEY)
+python -m evals.calibrate                   # threshold sensitivity report
+```
 
-Open **Guided tour** in the sidebar: six short steps explain the risk and how the gate decides, with live examples. Then open **Example cases** and press **Try it** on any case to run it in a chat.
+Reports are written to [`evals/reports/`](evals/reports/). Rules only, latest run:
+
+| Metric | Result |
+|---|---|
+| Every expected Block caught (red recall) | 100% |
+| Overall accuracy | 93.3% |
+| Privileged content shown Clear (miss rate) | 2.9% (one documented gap: a request to counsel by first name only) |
+| Clean content flagged | 12.0% (look-alikes the model step is meant to clear) |
+
+The full pipeline with Claude has not been run yet. A comparison of the model step on a small local model (llama3.2) is in `evals/reports/`: the miss rate held at 0%, and false flags fell from 36% to 28%.
+
+## Project layout
+
+```
+app/            FastAPI app: rules and model detectors, policy (a pure function), session taint,
+                privilege log, roles and reviews, roster management, AI model settings
+config/         thresholds (policy.yaml), destination profiles, the fictional roster and matters
+web/            the interface: plain HTML, CSS and JavaScript, no build step
+evals/          scenarios (one YAML per case), the eval runner, calibration, reports
+tests/          pytest suite
+docs/           rulebook, decision log, research notes, demo script and briefing, one-page memo
+```
+
+## Documents
+
+- [`docs/rulebook.md`](docs/rulebook.md): doctrine → rule IDs → signals → lights.
+- [`docs/decisions.md`](docs/decisions.md): every design decision, in order.
+- [`docs/algorithm-research.md`](docs/algorithm-research.md) and [`docs/research-benchmarks.md`](docs/research-benchmarks.md): what the literature and benchmarks suggest.
+- [`docs/demo-briefing.md`](docs/demo-briefing.md), [`docs/demo-script.md`](docs/demo-script.md) and [`docs/memo.md`](docs/memo.md): giving the demo.
+
+## Limitations
+
+- **Triage, not a determination.** It flags risk; counsel decides.
+- **Destinations are simulated profiles of terms**, not real products.
+- **The authentication is a demo** (one shared password).
+- **Open legal questions are flagged rather than decided** (`TODO(legal)` / `TODO(verify)` in the rulebook):
+  - how work product should be treated at exposed tools;
+  - whether a broad internal workspace counts as exposed;
+  - whether training on inputs should matter by itself.
+- **Citations marked `TODO(verify)`** still need confirming against the opinions.
+
+## Credits
+
+Interface patterns adapted from beUI (MIT); see [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md). Fonts: Inter, Source Serif 4 and IBM Plex Mono, under the SIL Open Font License (licence files in `web/fonts/`).
