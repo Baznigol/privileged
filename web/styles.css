@@ -1273,3 +1273,31 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 @keyframes think-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 .msg.user.pending-msg .bubble { opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) { .think-word { animation: none; color: var(--g500); background: none; } }
+
+/* Thinking → answer hand-off (D-042). */
+.msg.thinking.settling .think-line { opacity: 0; transform: translateY(-4px); filter: blur(1px);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), filter 200ms var(--ease-out); }
+.stream-chunk { animation: chunk-in 260ms var(--ease-out) both; }
+@keyframes chunk-in { from { opacity: 0; filter: blur(2px); } }
+.msg.answering .bubble::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%;
+  background: var(--g400); vertical-align: middle; animation: lamp-pulse 1s infinite ease-in-out; }
+.msg-meta.meta-hidden { opacity: 0; }
+.msg-meta { transition: opacity 260ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .stream-chunk { animation: none; } .msg.answering .bubble::after { display: none; } }
+
+/* Formatted replies (D-043): Markdown rendered as text, quietly. */
+.msg.assistant .bubble { white-space: normal; }
+.msg.assistant .bubble > :first-child { margin-top: 0; }
+.msg.assistant .bubble > :last-child { margin-bottom: 0; }
+.msg.assistant .bubble p { margin: 0 0 12px; }
+.msg.assistant .bubble ul, .msg.assistant .bubble ol { margin: 0 0 12px; padding-left: 22px; }
+.msg.assistant .bubble li { margin: 0 0 6px; padding-left: 2px; }
+.msg.assistant .bubble li::marker { color: var(--muted); }
+.msg.assistant .bubble strong { font-weight: 600; color: var(--text); }
+.msg.assistant .bubble code { font-family: var(--mono); font-size: 0.88em; background: var(--g100); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.msg.assistant .bubble .md-h { margin: 16px 0 8px; font-size: 15.5px; font-weight: 600; color: var(--text); }
+/* Streaming reveal: words fade in, in order, with the layout already in place. */
+.sc { opacity: 0; filter: blur(2px); transition: opacity 240ms var(--ease-out), filter 240ms var(--ease-out); }
+.sc.on { opacity: 1; filter: none; }
+@media (prefers-reduced-motion: reduce) { .sc { opacity: 1; filter: none; transition: none; } }
+.msg.answering .bubble::after { display: none; }  /* the answer is laid out first, so a trailing dot would sit at the end */

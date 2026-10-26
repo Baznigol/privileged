@@ -437,7 +437,7 @@ function messageNode(m) {
   const dest = destById(m.destination_id);
   const node = el("div", { class: `msg ${m.role}` },
     m.role === "assistant" ? el("span", { class: "msg-mark", "aria-hidden": "true" }, el("i"), el("i"), el("i")) : null,
-    el("div", { class: "bubble" }, m.text));
+    el("div", { class: "bubble" }, m.role === "assistant" ? renderMarkdown(m.text) : m.text));
   const meta = el("div", { class: "msg-meta" });
   if (m.role === "user") {
     meta.append(`Sent to ${dest ? dest.label : m.destination_id}`);
@@ -574,15 +574,117 @@ function thinking(dest) {
     word.classList.add("out");
     setTimeout(() => { word.textContent = steps[i]; word.classList.remove("out"); }, 180);
   }, 950);
+  const settle = async () => {
+    const left = 1400 - (performance.now() - started);
+    if (left > 0) await new Promise((r) => setTimeout(r, left));
+    clearInterval(timer);
+    node.classList.add("settling");  // fade out in place
+    await new Promise((r) => setTimeout(r, 220));
+  };
   return {
     node,
-    async stop() {
-      const left = 1400 - (performance.now() - started);
-      if (left > 0) await new Promise((r) => setTimeout(r, left));
-      clearInterval(timer);
-      node.remove();
-    },
+    settle,
+    async stop() { await settle(); node.remove(); },
   };
+}
+
+/** Inline Markdown (code, bold, italics) as DOM nodes. Text is only ever text, never HTML. */
+function mdInline(text) {
+  const out = [];
+  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\s\n][^*\n]*\*|(?<![\w])_[^_\s\n][^_\n]*_(?![\w]))/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const t = m[0];
+    if (t.startsWith("`")) out.push(el("code", {}, t.slice(1, -1)));
+    else if (t.startsWith("**") || t.startsWith("__")) out.push(el("strong", {}, mdInline(t.slice(2, -2))));
+    else out.push(el("em", {}, mdInline(t.slice(1, -1))));
+    last = m.index + t.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/** A model's reply rendered from basic Markdown: paragraphs, headings, bulleted and numbered
+ *  lists, line breaks, bold, italics and inline code. Built from DOM nodes, so a reply can't
+ *  inject markup; anything unsupported stays as plain text. */
+function renderMarkdown(text) {
+  const frag = document.createDocumentFragment();
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  let para = [], list = null;
+  const flushPara = () => {
+    if (!para.length) return;
+    const p = el("p");
+    para.forEach((line, i) => { if (i) p.append(el("br")); p.append(...mdInline(line)); });
+    frag.append(p); para = [];
+  };
+  const flushList = () => { if (list) { frag.append(list); list = null; } };
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    const bullet = line.match(/^\s*[-*•+]\s+(.*)$/);
+    const numbered = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+    const heading = line.match(/^\s*(#{1,4})\s+(.*)$/);
+    if (bullet || numbered) {
+      flushPara();
+      const tag = bullet ? "ul" : "ol";
+      if (!list || list.tagName.toLowerCase() !== tag) {
+        flushList();
+        list = el(tag, numbered && numbered[1] !== "1" ? { start: numbered[1] } : {});
+      }
+      list.append(el("li", {}, mdInline(bullet ? bullet[1] : numbered[2])));
+    } else if (heading) {
+      flushPara(); flushList();
+      frag.append(el(heading[1].length <= 2 ? "h4" : "h5", { class: "md-h" }, mdInline(heading[2])));
+    } else if (!line.trim()) {
+      flushPara(); flushList();
+    } else {
+      // A wrapped line right after a list item continues that item.
+      if (list && /^\s{2,}/.test(raw)) { list.lastChild.append(" ", ...mdInline(line.trim())); continue; }
+      flushList();
+      para.push(line);
+    }
+  }
+  flushPara(); flushList();
+  return frag;
+}
+
+/** Reveal an answer a few words at a time, finishing within ~1.8 s however long it is.
+ *  The formatted answer is laid out first and its words revealed in order, so nothing reflows
+ *  and no raw Markdown ever shows. */
+async function streamInto(bubble, text) {
+  bubble.replaceChildren(renderMarkdown(text));
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Wrap each run of words in a hidden span, in reading order.
+  const chunks = [];
+  const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  for (const node of texts) {
+    const frag = document.createDocumentFragment();
+    for (const part of node.textContent.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) { frag.append(part); continue; }
+      const span = el("span", { class: "sc" }, part);
+      chunks.push(span);
+      frag.append(span);
+    }
+    node.replaceWith(frag);
+  }
+  const perTick = Math.max(1, Math.ceil(chunks.length / 90));
+  const scroller = $("#scroll");
+  for (let i = 0; i < chunks.length; i += perTick) {
+    if (!bubble.isConnected) return;  // the user moved to another chat
+    chunks.slice(i, i + perTick).forEach((c) => c.classList.add("on"));
+    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
+    if (nearBottom) scrollToEnd();
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+/** Title and empty-state for the current chat (what renderThread sets besides the messages). */
+function threadChrome() {
+  $("#chat-view").classList.toggle("is-empty", !(state.session?.messages || []).length);
+  $("#topbar-title").textContent = state.session && state.session.title !== "New chat" ? chatLabel(state.session, true) : "Privileged";
 }
 
 async function send(extra = {}) {
@@ -611,18 +713,34 @@ async function send(extra = {}) {
       setInput(text);  // nothing was sent: give the text back
       throw err;
     }
-    await clearPending();
-    if (!res.sent) setInput(text);  // held or blocked: the text stays in the box for the fixes
+    if (!res.sent) {
+      await clearPending();
+      setInput(text);  // held or blocked: the text stays in the box for the fixes
+    }
     showVerdict(res.verdict, text);
     if (res.sent) {
-      setInput("");
       hideGatePanel();
       $("#yellow-modal").close();
-      state.animateFrom = state.session.messages.length;
-      state.session = await api(`/api/sessions/${state.session.id}`);
-      renderThread();
+      // Hand off: the thinking line fades out where it is, the answer streams in its place,
+      // then its footer (Export, privilege note) fades in. Nothing else in the thread moves.
+      const fresh = await api(`/api/sessions/${state.session.id}`);
+      await think.settle();
+      state.session = fresh;
+      const [userMsg, botMsg] = fresh.messages.slice(-2);
+      pending.replaceWith(messageNode(userMsg));
+      const answer = messageNode(botMsg);
+      const bubble = answer.querySelector(".bubble");
+      const meta = answer.querySelector(".msg-meta");
+      bubble.textContent = "";
+      meta.classList.add("meta-hidden");
+      answer.classList.add("answering");
+      think.node.replaceWith(answer);
+      threadChrome();
       renderTaint();
       refreshSessions();
+      await streamInto(bubble, botMsg.text);
+      answer.classList.remove("answering");
+      meta.classList.remove("meta-hidden");
       const notes = { attested_sent: "Counsel direction confirmed and logged.", redacted_sent: "Redacted text sent.",
         override_sent: isAttorney() ? "Sent. Your reason was recorded in the privilege log." : "Sent. Your reason was recorded, and a lawyer will look at it." };
       if (res.action_taken === "override_sent") refreshReviewCount();
