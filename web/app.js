@@ -41,10 +41,6 @@ async function api(path, opts = {}) {
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
-  if (res.status === 401 && !path.startsWith("/api/login") && !path.startsWith("/api/me")) {
-    signedOut();
-    throw new Error("Sign in to continue.");
-  }
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch (_) { /* not JSON */ }
@@ -884,9 +880,10 @@ function wire() {
   $("#person-form").addEventListener("submit", submitPerson);
   $("#person-cancel").addEventListener("click", () => $("#person-modal").close());
   $("#close-person").addEventListener("click", () => $("#person-modal").close());
-  $("#switch-account").addEventListener("click", () => { closeMenus(); signOut(); });
   $("#sign-out").addEventListener("click", () => { closeMenus(); signOut(); });
   $("#signin-form").addEventListener("submit", submitSignIn);
+  $("#signin-cancel").addEventListener("click", () => $("#signin-modal").close());
+  $("#close-signin").addEventListener("click", () => $("#signin-modal").close());
   $("#close-key").addEventListener("click", () => $("#key-modal").close());
   $("#open-scenarios").addEventListener("click", showScenarios);
   $("#open-tour").addEventListener("click", () => showTour(0));
@@ -980,10 +977,7 @@ async function init() {
   $("#sidebar").addEventListener("click", (e) => { if (e.target.closest(".nav-item, .session-item")) closeSidebarOnNarrow(); });
   $("#scrim").addEventListener("click", () => $("#app").classList.add("sidebar-closed"));
   wire();
-  let user = null;
-  try { user = await api("/api/me"); } catch (_) { /* not signed in */ }
-  if (user) await afterSignIn(user);
-  else await signedOut();
+  await afterSignIn(await api("/api/me"));
 }
 
 async function finishInit() {
@@ -1024,60 +1018,64 @@ function setUser(user, { quiet = true } = {}) {
   if (!quiet) toast(`Signed in as ${user.name}.`, "ok");
 }
 
-// Fictional demo accounts, shown on the sign-in screen so a visitor knows where to start.
-const DEMO_ACCOUNTS = [
-  ["Tom Becker", "t.becker@bramblewood.example", "Account Executive · employee"],
-  ["Dana Ruiz", "d.ruiz@bramblewood.example", "Associate General Counsel · attorney"],
-  ["Marcus Okafor", "m.okafor@bramblewood.example", "General Counsel · attorney"],
-];
-let signInWaiter = null;
+const DEFAULT_ACCOUNT = "Tom Becker";  // who you are until you sign in as someone else (an employee)
+let signInTarget = null;
 
-/** Show the sign-in screen; resolves with the user once they sign in. */
-function showSignIn(prefill = "") {
-  closeMenus();
-  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  $("#signin").hidden = false;
-  $("#signin-error").hidden = true;
+/** The bottom-left account list: everyone current, attorneys first. */
+function renderAccountList() {
+  const users = state.config.users;
+  $("#user-list").replaceChildren(...["attorney", "employee"].map((role) => [
+    el("div", { class: "menu-label sub" }, role === "attorney" ? "Attorneys" : "Employees"),
+    users.filter((u) => u.role === role).map((u) => el("button", { type: "button", role: "menuitemradio", "aria-checked": String(u.name === state.user.name),
+      on: { click: () => { closeMenus(); switchTo(u.name); } } },
+      el("span", { class: "avatar sm", "data-role": u.role }, initials(u.name)),
+      el("span", {}, el("b", {}, u.name), el("small", {}, u.title)))),
+  ]).flat(Infinity));
+  $("#sign-out").hidden = state.user.name === DEFAULT_ACCOUNT;
+}
+
+/** Switch to someone: the default account needs no password; anyone else does. */
+async function switchTo(name) {
+  if (name === state.user?.name) return;
+  if (name === DEFAULT_ACCOUNT) { await signOut(); return; }
+  const u = state.config.users.find((x) => x.name === name);
+  if (!u) return;
+  signInTarget = u;
+  $("#signin-title").textContent = `Sign in as ${u.name}`;
+  $("#signin-role").textContent = u.role === "attorney" ? `${u.title} · Attorney` : u.title;
+  $("#signin-avatar").textContent = initials(u.name);
+  $("#signin-avatar").dataset.role = u.role;
   $("#signin-password").value = "";
-  $("#signin-login").value = prefill;
-  $("#signin-accounts").replaceChildren(...DEMO_ACCOUNTS.map(([name, email, what]) =>
-    el("button", { type: "button", class: "signin-acct", on: { click: () => { $("#signin-login").value = email; $("#signin-password").focus(); } } },
-      el("span", { class: "avatar sm" }, initials(name)), el("span", {}, el("b", {}, name), el("small", {}, what)))));
-  setTimeout(() => (prefill ? $("#signin-password") : $("#signin-login")).focus(), 0);
-  return new Promise((resolve) => { signInWaiter = resolve; });
+  $("#signin-error").hidden = true;
+  openModal($("#signin-modal"));
+  setTimeout(() => $("#signin-password").focus(), 0);
 }
 
 async function submitSignIn(e) {
   e.preventDefault();
-  const btn = e.submitter || $("#signin-form button[type=submit]");
-  btn.disabled = true;
+  const password = $("#signin-password").value;
+  const error = $("#signin-error");
+  if (!password) { error.textContent = "Enter the password."; error.hidden = false; $("#signin-password").focus(); return; }
+  $("#signin-go").disabled = true;
   try {
-    const user = await api("/api/login", { method: "POST", body: { login: $("#signin-login").value, password: $("#signin-password").value } });
-    $("#signin").hidden = true;
-    $("#signin-password").value = "";
-    const done = signInWaiter; signInWaiter = null;
-    if (done) done(user);
+    const user = await api("/api/login", { method: "POST", body: { login: signInTarget.name, password } });
+    $("#signin-modal").close();
+    await afterSignIn(user);
+    toast(`Signed in as ${user.name}.`, "ok");
   } catch (err) {
-    $("#signin-error").textContent = err.message;
-    $("#signin-error").hidden = false;
+    // The account is already chosen, so a refusal here means the password.
+    error.textContent = /isn't right/.test(err.message) ? "That password isn't right." : err.message;
+    error.hidden = false;
     $("#signin-password").select();
-  } finally { btn.disabled = false; }
+  } finally { $("#signin-go").disabled = false; }
 }
 
-/** The session ended (or was never there): back to the sign-in screen, then carry on. */
-let signingIn = false;
-async function signedOut(prefill = "") {
-  if (signingIn) return;
-  signingIn = true;
-  const user = await showSignIn(prefill);
-  signingIn = false;
-  await afterSignIn(user);
-}
-
-async function signOut({ switchTo = "" } = {}) {
+/** Sign out: back to the default account. */
+async function signOut() {
   try { await api("/api/logout", { method: "POST" }); } catch (_) { /* already signed out */ }
-  state.user = null;
-  await signedOut(switchTo);
+  const user = await api("/api/me");
+  await afterSignIn(user);
+  toast(`Signed out. You're ${user.name}.`, "ok");
 }
 
 /** Load what depends on who you are, after signing in (first time or a switch). */
@@ -1091,6 +1089,7 @@ async function afterSignIn(user) {
     state.config = await api("/api/config");  // the roster may have changed
   }
   setUser(user, { quiet: first });
+  renderAccountList();
   if (first) await finishInit();
   else { renderGateChip(); await refreshSessions(); if (!$("#people-view").hidden) showPeople(); }
 }
@@ -1396,7 +1395,7 @@ function providerRow(p) {
       el("p", { class: "provider-does" }, p.does),
       el("p", { class: "provider-does" }, `Only an attorney can add or change ${p.id === "ollama" ? "this setting" : "API keys"}. You're signed in as ${state.user.name}.`),
       attorney ? el("div", { class: "provider-actions" }, el("span", { class: "grow" }),
-        el("button", { class: "btn primary sm", type: "button", on: { click: () => signOut({ switchTo: attorney.name }) } },
+        el("button", { class: "btn primary sm", type: "button", on: { click: () => switchTo(attorney.name) } },
           `Sign in as ${attorney.name}`)) : null));
     return row;
   }
@@ -1853,7 +1852,7 @@ async function tryScenario(id) {
     ? `Export the AI's last reply to ${destById(data.export_target).label}.`
     : data.attestation ? `Press Send, then confirm counsel direction as ${data.attestation.attorney}.` : "Press Send to see what the gate does.";
   const switchBtn = needsSwitch
-    ? el("button", { class: "btn sm", on: { click: (e) => { e.target.remove(); signOut({ switchTo: data.attestation.attorney }); } } }, `Sign in as ${data.attestation.attorney}`)
+    ? el("button", { class: "btn sm", on: { click: (e) => { e.target.remove(); switchTo(data.attestation.attorney); } } }, `Sign in as ${data.attestation.attorney}`)
     : null;
   const banner = $("#case-banner");
   const expected = LABELS[data.attestation ? data.expected_light_after : data.expected_light];

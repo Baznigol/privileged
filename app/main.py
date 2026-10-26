@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,23 +29,10 @@ from app.models import (
 )
 from app.providers import model_label
 from app.providers import reply as provider_reply
-from app.users import SESSION_COOKIE, current_user, require_attorney, sign_in, sign_out, user_for_token, users
+from app.users import SESSION_COOKIE, current_user, require_attorney, sign_in, sign_out, users
 
 app = FastAPI(title="Privileged")
 WEB_DIR = ROOT / "web"
-
-
-# The API needs a signed-in session (D-038), except signing in itself.
-_OPEN_API = {"/api/login", "/api/logout", "/api/me"}
-
-
-@app.middleware("http")
-async def require_sign_in(request, call_next):
-    path = request.url.path
-    if (get_settings().auth_mode == "password" and path.startswith("/api/") and path not in _OPEN_API
-            and user_for_token(request.cookies.get(SESSION_COOKIE)) is None):
-        return JSONResponse({"detail": "Sign in first."}, status_code=401)
-    return await call_next(request)
 
 
 @app.middleware("http")

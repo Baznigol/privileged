@@ -1216,29 +1216,17 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .field-hint { font-size: 12px; color: var(--faint); }
 
 /* =====================================================================
-   Sign in (D-038) and people (D-037)
+   Account switching (D-038) and people (D-037)
    ===================================================================== */
-.signin { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: var(--bg); overflow-y: auto; }
-.signin-card { width: min(400px, 100%); display: flex; flex-direction: column; gap: 6px; }
-.signin-brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 20px; color: var(--text); margin-bottom: 28px; }
-.signin-card h1 { margin: 0 0 18px; font-family: var(--serif); font-weight: 400; font-size: 34px; letter-spacing: -0.02em; color: var(--text); }
-.signin-card label { font-size: 13px; color: var(--muted); margin-top: 8px; }
-.signin-card input { height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 14.5px; }
-.signin-card input:focus { outline: none; border-color: var(--ink); }
-.signin-go { margin-top: 16px; height: 40px; width: 100%; }
-.signin-card .error { margin-top: 6px; }
-.signin-demo { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-.signin-demo p { margin: 0; font-size: 13px; color: var(--muted); }
-.signin-demo small { font-size: 12.5px; color: var(--faint); }
-#signin-accounts { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
-.signin-acct { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; background: transparent; text-align: left; color: var(--text); }
-.signin-acct + .signin-acct { border-top: 1px solid var(--border); }
-.signin-acct:hover { background: var(--tint); }
-.signin-acct span:last-child { display: flex; flex-direction: column; }
-.signin-acct b { font-weight: 500; font-size: 14px; }
-.signin-acct small { font-size: 12.5px; color: var(--muted); }
-.signin .avatar { background: var(--g200); color: var(--text); }
-
+.signin-modal { width: min(420px, calc(100vw - 32px)); }
+.signin-who { display: flex; align-items: center; gap: 12px; }
+.signin-who .avatar { width: 36px; height: 36px; font-size: 13px; background: var(--g200); color: var(--text); border-radius: 6px; }
+.signin-who .avatar[data-role="attorney"] { background: var(--ink); color: var(--ivory); }
+.signin-role { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.signin-modal input[type="password"] { height: 38px; }
+.user-menu .menu-label.sub { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; padding: 6px 10px 2px; }
+.user-menu #user-list { max-height: 280px; overflow-y: auto; }
+.user-menu #user-list button[aria-checked="true"] { background: var(--g100); }
 .um-who { display: flex; flex-direction: column; padding: 8px 10px 4px; }
 .um-who b { font-weight: 500; font-size: 14px; color: var(--text); }
 .um-who small { font-size: 12.5px; color: var(--muted); }

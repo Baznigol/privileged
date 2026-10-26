@@ -1,8 +1,9 @@
 """Who is using the app, and what they may do (D-028, D-038).
 
-Sign-in: everyone on the roster signs in with their name or email and one shared demo
-password (DEMO_PASSWORD; a real deployment would use SSO). Signing in sets an HttpOnly
-session cookie; the server reads the person from it on every request. Tests run with
+Sign-in: the app opens as the default demo account (an employee). Switching to anyone else
+on the roster takes one shared demo password (DEMO_PASSWORD; a real deployment would use
+SSO). Signing in sets an HttpOnly session cookie; the server reads the person from it on
+every request. Tests run with
 AUTH_MODE=header and say who they are in an X-User header instead.
 Permissions are enforced on the server: only an attorney (current role) may confirm
 counsel direction, release a chat, decide review items, or change the roster and keys.
@@ -85,10 +86,10 @@ def current_user(request: Request) -> dict:
         if match is None:
             raise HTTPException(400, f"Unknown user: {name}")
         return match
+    # Without a session you are the default demo account: an employee, the least-privileged role.
+    # Anything an attorney may do needs signing in as one, with the password.
     user = user_for_token(request.cookies.get(SESSION_COOKIE))
-    if user is None:
-        raise HTTPException(401, "Sign in first.")
-    return user
+    return user or next(u for u in users() if u["name"] == DEFAULT_USER)
 
 
 def require_attorney(user: dict, action: str) -> None:

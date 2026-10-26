@@ -61,7 +61,9 @@ def test_sign_in_with_the_shared_demo_password(monkeypatch):
     get_settings.cache_clear()
     try:
         c = TestClient(app)
-        assert c.get("/api/sessions").status_code == 401           # nothing without a session
+        # Without signing in you're the default employee account: the app works, attorney actions don't.
+        assert c.get("/api/me").json()["name"] == "Tom Becker"
+        assert c.post("/api/people", json={"name": "Ann Example", "title": "Counsel", "kind": "attorney"}).status_code == 403
         assert c.post("/api/login", json={"login": "Dana Ruiz", "password": "nope"}).status_code == 401
         assert c.post("/api/login", json={"login": "nobody@x.example", "password": "test-password"}).status_code == 401
         assert c.post("/api/login", json={"login": "Leo Marsh", "password": "test-password"}).status_code == 401  # has left
@@ -73,6 +75,6 @@ def test_sign_in_with_the_shared_demo_password(monkeypatch):
         assert c.get("/api/me", headers={"X-User": "Tom Becker"}).json()["name"] == "Dana Ruiz"
         assert c.get("/api/sessions").status_code == 200
         c.post("/api/logout")
-        assert c.get("/api/me").status_code == 401
+        assert c.get("/api/me").json()["name"] == "Tom Becker"
     finally:
         get_settings.cache_clear()

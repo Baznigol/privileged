@@ -19,22 +19,6 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-<!-- Sign in (D-038): every demo account shares one password; see README. -->
-<div class="signin" id="signin" hidden>
-  <form class="signin-card" id="signin-form">
-    <div class="signin-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Privileged</span></div>
-    <h1>Sign in</h1>
-    <label for="signin-login">Email or name</label>
-    <input id="signin-login" autocomplete="username" placeholder="name@bramblewood.example" required>
-    <label for="signin-password">Password</label>
-    <input id="signin-password" type="password" autocomplete="current-password" required>
-    <p class="error" id="signin-error" hidden></p>
-    <button class="btn primary signin-go" type="submit">Sign in</button>
-    <div class="signin-demo">
-      <p>Demo accounts</p>
-      <div id="signin-accounts"></div>
-      <small>Every demo account uses the same password.</small>
-    </div>
   </form>
 </div>
 <div class="app" id="app">
@@ -85,6 +69,9 @@
       <div class="menu user-menu" id="user-menu" role="menu" hidden>
         <div class="um-who" id="um-who"></div>
         <div class="menu-sep"></div>
+        <div class="menu-label">Switch account</div>
+        <div id="user-list"></div>
+        <div class="menu-sep"></div>
         <button type="button" role="menuitem" id="open-add-person">
           <svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>
           Add person
@@ -98,10 +85,6 @@
           AI models
         </button>
         <div class="menu-sep"></div>
-        <button type="button" role="menuitem" id="switch-account">
-          <svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
-          Switch account
-        </button>
         <button type="button" role="menuitem" id="sign-out">
           <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>
           Sign out
@@ -279,6 +262,29 @@
     <p class="drawer-foot">Risk triage, not legal advice. Counsel makes privilege determinations.</p>
   </aside>
 </div>
+
+<!-- Sign in as another demo account (D-038): one shared password. -->
+<dialog autofocus class="modal signin-modal" id="signin-modal" aria-labelledby="signin-title">
+  <form class="modal-inner" id="signin-form" novalidate autocomplete="off">
+    <div class="modal-head">
+      <div class="signin-who">
+        <span class="avatar" id="signin-avatar"></span>
+        <div><h2 id="signin-title">Sign in</h2><p class="signin-role" id="signin-role"></p></div>
+      </div>
+      <button type="button" class="icon-btn" id="close-signin" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="field-col">
+      <label for="signin-password">Password</label>
+      <input id="signin-password" type="password" autocomplete="current-password">
+      <small class="field-hint">Every demo account uses the same password.</small>
+    </div>
+    <p class="error" id="signin-error" hidden></p>
+    <div class="modal-foot">
+      <button type="button" class="btn ghost" id="signin-cancel">Cancel</button>
+      <button type="submit" class="btn primary" id="signin-go">Sign in</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- Add a person to the roster (D-037) -->
 <dialog autofocus class="modal person-modal" id="person-modal" aria-labelledby="person-title">
