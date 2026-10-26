@@ -1250,3 +1250,14 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .taint-badge[data-level="possible"] { color: var(--yellow); border-color: var(--yellow-line); background: var(--surface); }
 .taint-badge[data-level="possible"] .dot { box-shadow: 0 0 0 3px var(--yellow-bg); }
 .taint-badge[data-level="possible"]:hover { background: var(--yellow-bg); }
+
+/* The badge's colour follows where the chat is going (D-039): red not protected, amber partly, green protected. */
+.taint-badge[data-tone="exposed"] { color: var(--red); border-color: var(--red-line); }
+.taint-badge[data-tone="exposed"] .dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-bg); }
+.taint-badge[data-tone="exposed"]:hover { background: var(--red-bg); }
+.taint-badge[data-tone="partial"] { color: var(--yellow); border-color: var(--yellow-line); }
+.taint-badge[data-tone="partial"] .dot { background: var(--yellow); box-shadow: 0 0 0 3px var(--yellow-bg); }
+.taint-badge[data-tone="partial"]:hover { background: var(--yellow-bg); }
+.taint-badge[data-tone="protected"] { color: var(--green); border-color: var(--green-line); }
+.taint-badge[data-tone="protected"] .dot { background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+.taint-badge[data-tone="protected"]:hover { background: var(--green-bg); }

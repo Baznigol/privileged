@@ -3,7 +3,6 @@
 
 const $ = (sel) => document.querySelector(sel);
 const LABELS = { green: "Clear", yellow: "Review needed", red: "Blocked", idle: "Waiting", checking: "Checking…" };
-const LEVEL_TEXT = { none: "Nothing privileged", possible: "Possibly privileged chat", likely: "Privileged chat" };
 const PROTECTED_DEST = "counsel_workspace";
 // Button → popover pairs, opened and closed together by wireMenus().
 const MENUS = [["#plus-btn", "#plus-menu"], ["#setup-context", "#setup-menu"], ["#examples-btn", "#examples"], ["#user-btn", "#user-menu"]];
@@ -395,12 +394,25 @@ async function showAllChats() {
   renderAllChats();
 }
 
+/** The chat badge: is this chat's privileged material protected where it's about to go?
+ *  Shown only once the chat holds privileged material; it follows the destination. */
 function renderTaint() {
   renderMatter();
   const badge = $("#taint-badge");
   const level = state.session?.taint || "none";
+  const dest = destById(currentDest());
+  // A lawyer's confirmed direction makes an enterprise tool protected for this chat (KV-01).
+  let tier = dest?.tier || "exposed";
+  if (tier === "partial" && state.session?.counsel_direction) tier = "protected";
+  const [tone, text, why] =
+    tier === "protected" ? ["protected", "Privileged · protected", `This chat holds privileged material, and ${dest?.label || "this tool"} keeps it protected.`]
+    : tier === "partial" ? ["partial", "Privileged · partly protected", `This chat holds privileged material. ${dest?.label || "This tool"} is confidential, but no lawyer has directed its use.`]
+    : level === "likely" ? ["exposed", "Not protected", `This chat holds privileged material, and ${dest?.label || "this tool"} can disclose what it's sent.`]
+    : ["partial", "May not be protected", `This chat may hold privileged material, and ${dest?.label || "this tool"} can disclose what it's sent.`];
   badge.dataset.level = level;
-  $("#taint-text").textContent = LEVEL_TEXT[level];
+  badge.dataset.tone = tone;
+  badge.title = `${why} Click for details.`;
+  $("#taint-text").textContent = text;
 }
 
 function renderThread() {
@@ -967,6 +979,7 @@ function renderDestinationPicker() {
 function updateModelLabel() {
   const d = destById(currentDest());
   if (!d) return;
+  if (state.session) renderTaint();
   $(".dest-picker").dataset.kind = d.type;
   const where = d.type === "local" ? "Runs on this device · nothing leaves your computer" : `${d.tier} destination`;
   $(".dest-picker").title = `${d.model_label} · ${where}`;
@@ -1369,8 +1382,9 @@ function renderGateChip() {
 function providerState(p) {
   const s = state.config.ai;
   if (p.id === "ollama") {
-    const n = s.ollama.models.length;
-    return { on: n > 0, text: n ? `${n} model${n > 1 ? "s" : ""} found` : "Not running" };
+    const n = s.ollama.models.length, bad = (s.ollama.unusable || []).length;
+    const ready = n ? `${n} model${n > 1 ? "s" : ""} ready` : bad ? "No usable models" : "Not running";
+    return { on: n > 0, text: bad ? `${ready} · ${bad} can't load` : ready };
   }
   const k = s[p.id];
   return { on: k.has_key, text: k.has_key ? `Key ending ${k.hint}${k.model ? ` · ${k.model}` : ""}` : "Not set up" };
@@ -1408,8 +1422,11 @@ function providerRow(p) {
     const url = el("input", { value: state.config.ai.ollama.url, spellcheck: "false", "aria-label": "Ollama address" });
     body.append(el("div", { class: "field-col" }, el("label", {}, "Address"), url),
       state.config.ai.ollama.models.length
-        ? el("p", { class: "provider-models" }, "Found: ", state.config.ai.ollama.models.join(", "))
-        : el("p", { class: "provider-models" }, "No models found. Start Ollama, then check again."),
+        ? el("p", { class: "provider-models" }, "Ready: ", state.config.ai.ollama.models.join(", "))
+        : el("p", { class: "provider-models" }, "No usable models found. Start Ollama, then check again."),
+      (state.config.ai.ollama.unusable || []).length
+        ? el("p", { class: "provider-models" }, `Hidden because this version of Ollama can't load them: ${state.config.ai.ollama.unusable.join(", ")}. Updating Ollama usually fixes this.`)
+        : null,
       error,
       el("div", { class: "provider-actions" }, el("button", { class: "btn primary sm", type: "submit" }, "Check again")));
     body.addEventListener("submit", (e) => { e.preventDefault(); updateAi("PUT", "/api/settings/ai/ollama", { url: url.value }, "Ollama checked.").catch(fail); });

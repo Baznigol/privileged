@@ -40,13 +40,13 @@ def _hint(key: str) -> dict:
 
 
 def status() -> dict:
-    from app.providers.ollama_provider import base_url, list_models
+    from app.providers.ollama_provider import base_url, list_models, unusable_models
 
     s = get_settings()
     return {
         "anthropic": {**_hint(s.anthropic_api_key), "model": s.chat_model if s.anthropic_api_key else None},
         "openai": {**_hint(s.openai_api_key), "model": s.openai_model if s.openai_api_key else None},
-        "ollama": {"url": base_url(), "models": [m["name"] for m in list_models()]},
+        "ollama": {"url": base_url(), "models": [m["name"] for m in list_models()], "unusable": unusable_models()},
         "chat_provider": effective_chat_provider(),
         "chat_model": chat_model(),
     }
@@ -94,6 +94,7 @@ def _reload() -> None:
     llm._client.cache_clear()
     anthropic_provider._client.cache_clear()
     ollama_provider._cache["at"] = 0.0
+    ollama_provider._loadable.clear()
     _MODEL_CACHE.clear()
 
 

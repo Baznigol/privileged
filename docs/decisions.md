@@ -191,3 +191,11 @@ Richard asked for a password on each login, the same for everyone. The app now o
 Revision to D-038 (2026-10-25): Richard wants the app to open on the main page, not a sign-in page. Without a session the server now treats you as the default demo account, Tom Becker, an employee (the least-privileged role), so the app works straight away. Switching to anyone else is done from the bottom-left menu: click their name, enter the shared demo password in a small window. Sign out returns to Tom. Attorney powers still require signing in as an attorney. The full-page sign-in and the API-wide session requirement were removed. The app is meant to be demo-ready, not production-ready, until Richard says otherwise.
 
 Update to D-038 (2026-10-25): the shared demo password is now `page` (Richard's call), the default for `DEMO_PASSWORD`.
+
+## D-039 — 2026-10-26 — The chat badge follows the destination
+
+Once a chat holds privileged material, the badge at the top right says whether that material is protected where it is about to go: **Not protected** (red) at a tool that can disclose it (consumer tools, broad shared spaces), **Privileged · partly protected** (amber) at a confidential enterprise tool without counsel direction, and **Privileged · protected** (green) at a protected destination (the counsel-directed workspace, a model on this computer, or an enterprise tool once a lawyer has confirmed direction for the chat). A chat that might hold privileged material reads **May not be protected** at an exposed tool. The badge updates whenever the destination changes. A clean chat shows no badge.
+
+## D-040 — 2026-10-26 — Only offer local models that load
+
+Ollama 0.40.6 on the demo machine lists `gpt-oss:latest` and `gpt-oss:20b` but can't read their files, so every chat with them failed, and the Blocked line's "on this device" option picked one of them. The app now asks Ollama for each model's details (`/api/show`, about 0.1 s, no weights loaded) once per model version and offers only models that pass: in the destination picker and in the Blocked fixes. The AI models dialog says how many are ready and which can't load, with a hint that updating Ollama usually fixes it. If Ollama doesn't answer the check, the model is kept (a chat error is still handled), so a hiccup never hides a working model.
