@@ -117,6 +117,8 @@ def assess_full(text: str, mode: Literal["live", "send"]) -> Assessed:
     if not get_settings().llm_enabled:
         return Assessed(rule_a, rules_level, rules_level)
     det = cfg["detector"]
+    # The model must not read our own redaction placeholders as signals either (D-015).
+    text = rules.blank_placeholders(text)
     try:
         if det.get("algorithm", "v1") == "v1":
             return Assessed(_merge(rule_a, llm.assess(text, mode, version="v1")), rules_level, rules_level, runs=1)

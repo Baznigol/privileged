@@ -941,10 +941,10 @@ function renderAudit() {
 }
 
 function showView(id) {
-  for (const v of ["chat-view", "audit-view", "scenarios-view", "tour-view", "chats-view", "reviews-view", "people-view"]) $("#" + v).hidden = v !== id;
+  for (const v of ["chat-view", "audit-view", "scenarios-view", "tour-view", "learn-view", "chats-view", "reviews-view", "people-view"]) $("#" + v).hidden = v !== id;
   // The header names the page; chat-only items (the taint badge) show only in chat.
   // List pages carry their own serif title, so the bar stays empty there (as in Harvey).
-  const titles = { "audit-view": "", "scenarios-view": "", "tour-view": "Guided tour", "chats-view": "", "reviews-view": "", "people-view": "" };
+  const titles = { "audit-view": "", "scenarios-view": "", "tour-view": "Guided tour", "learn-view": "", "chats-view": "", "reviews-view": "", "people-view": "" };
   $("#topbar-title").textContent = id in titles ? titles[id] : (state.session && state.session.title !== "New chat" ? state.session.title : "Privileged");
   $("#taint-badge").hidden = id !== "chat-view";
   $("#toggle-panel").hidden = id !== "chat-view";
@@ -1078,6 +1078,7 @@ function wire() {
   $("#close-signin").addEventListener("click", () => $("#signin-modal").close());
   $("#close-key").addEventListener("click", () => $("#key-modal").close());
   $("#open-scenarios").addEventListener("click", showScenarios);
+  $("#open-learn").addEventListener("click", () => showLearn("explainer"));
   $("#open-tour").addEventListener("click", () => showTour(0));
   $("#see-all-chats").addEventListener("click", showAllChats);
   $("#chats-search").addEventListener("input", renderAllChats);
@@ -2152,6 +2153,15 @@ function coachModalHint() { $("#modal-tour-hint").hidden = true; }
 
 let scenarioCache = null;
 let scenarioFilter = "all";
+// ---------- How it works: plain-English explainer and common questions (D-046) ----------
+
+function showLearn(tab) {
+  showView("learn-view");
+  hvTabs($("#learn-tabs"), [["explainer", "The explainer"], ["faq", "Common questions"]], tab, showLearn);
+  $("#learn-explainer").hidden = tab !== "explainer";
+  $("#learn-faq").hidden = tab !== "faq";
+}
+
 let scenarioQuery = "";
 const FILTERS = [["all", "All"], ["red", "Blocked"], ["yellow", "Review needed"], ["green", "Clear"]];
 

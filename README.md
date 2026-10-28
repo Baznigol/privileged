@@ -78,7 +78,7 @@ With no API key the app runs fully offline: the privilege check uses the rules, 
 
 **Demo accounts.** The app opens as **Tom Becker**, an employee. To act as someone else, such as **Dana Ruiz** (an attorney), click their name in the menu at the bottom left and enter the shared demo password **`page`** (`DEMO_PASSWORD` in `.env`). **Sign out** returns you to Tom. This stands in for company sign-in; it is not production authentication.
 
-**Try it:** open **Guided tour** (ten short steps with live examples, each with a one-sentence version to say aloud), then **Example cases**, and press **Try it** on any case.
+**Try it:** open **Guided tour** (ten short steps with live examples, each with a one-sentence version to say aloud), then **Example cases**, and press **Try it** on any case. **How it works** explains the whole thing in plain English, with answers to common questions.
 
 ## Tests and evals
 

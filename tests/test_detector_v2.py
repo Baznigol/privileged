@@ -201,3 +201,11 @@ def test_downgrade_is_written_to_the_privilege_log(model, tmp_path, monkeypatch)
     audit.log(session_id="s", destination_id="consumer_sim", verdict=v, action_taken="sent", text=FIVE_K)
     row = audit.rows()[0]
     assert row["model_note"] == v.model_note and "Lena" not in audit.to_csv()
+
+
+def test_model_never_sees_redaction_placeholders(model, monkeypatch):
+    """Our own placeholders are not privilege signals for the model either (D-015, D-046)."""
+    seen = []
+    monkeypatch.setattr(llm, "_call_ollama", lambda text, mode, version: seen.append(text) or NONE)
+    send("From: [COUNSEL]\n\n[LEGAL ADVICE REDACTED]\n\nThe QBR moved to Thursday at 2pm.")
+    assert seen and not any("[" in t for t in seen)

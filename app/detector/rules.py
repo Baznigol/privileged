@@ -80,6 +80,11 @@ BUSINESS_TERMS = [
 
 # Tokens our own redaction inserts; they must not count as privilege signals.
 PLACEHOLDER_RE = re.compile(r"\[(?:COUNSEL|LEGAL ADVICE REDACTED|REDACTED)\]")
+
+
+def blank_placeholders(text: str) -> str:
+    """Blank out redaction placeholders (same length, so evidence offsets still line up)."""
+    return PLACEHOLDER_RE.sub(lambda m: " " * len(m.group(0)), text)
 # Phrases that report what a lawyer concluded ("Legal says we can't…"): relayed advice, not a mere mention.
 RELAY_ADVICE_RE = re.compile(
     r"\blegal\s+(?:says|said|thinks|advised|advises|told|recommends)\b"
@@ -222,8 +227,7 @@ def _body_counsel_spans(text: str, roster: Roster, when: date | None) -> list[Ev
 
 def assess(text: str) -> ContentAssessment:
     roster = load_roster()
-    # Blank out redaction placeholders (same length, so evidence offsets still line up).
-    text = PLACEHOLDER_RE.sub(lambda m: " " * len(m.group(0)), text)
+    text = blank_placeholders(text)
 
     blocks = parse_blocks(text)
     doc_date = next((b.when for b in blocks if b.when), None)
