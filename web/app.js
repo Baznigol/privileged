@@ -1079,6 +1079,7 @@ function wire() {
   $("#close-key").addEventListener("click", () => $("#key-modal").close());
   $("#open-scenarios").addEventListener("click", showScenarios);
   $("#open-learn").addEventListener("click", () => showLearn("explainer"));
+  setupLearnToc();
   $("#open-tour").addEventListener("click", () => showTour(0));
   $("#see-all-chats").addEventListener("click", showAllChats);
   $("#chats-search").addEventListener("input", renderAllChats);
@@ -2160,6 +2161,23 @@ function showLearn(tab) {
   hvTabs($("#learn-tabs"), [["explainer", "The explainer"], ["faq", "Common questions"]], tab, showLearn);
   $("#learn-explainer").hidden = tab !== "explainer";
   $("#learn-faq").hidden = tab !== "faq";
+}
+
+// "On this page": jump to a section, and mark the one being read.
+function setupLearnToc() {
+  const view = $("#learn-view");
+  const links = [...document.querySelectorAll(".doc-toc a")];
+  for (const a of links) a.addEventListener("click", (e) => {
+    e.preventDefault();
+    document.querySelector(a.getAttribute("href")).scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  view.addEventListener("scroll", () => {
+    const top = view.getBoundingClientRect().top + 120;
+    let current = links[0];
+    for (const a of links) if (document.querySelector(a.getAttribute("href")).getBoundingClientRect().top <= top) current = a;
+    if (view.scrollTop + view.clientHeight >= view.scrollHeight - 4) current = links[links.length - 1];
+    for (const a of links) a.classList.toggle("on", a === current);
+  }, { passive: true });
 }
 
 let scenarioQuery = "";

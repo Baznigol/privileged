@@ -5,6 +5,7 @@ A recorded walkthrough for an in-house legal interview. Built for a two-minute s
 ## Before you record
 
 - [ ] Start the app: `uvicorn app.main:app` and open http://localhost:8000.
+- [ ] Warm up: paste any message once and wait for the light. The first check after a start takes a few extra seconds while the connection to Claude opens.
 - [ ] Optional clean slate: move the dev database aside (`mv privilege_perimeter.db privilege_perimeter.db.bak`) and restart, so the sidebar shows only demo chats.
 - [ ] Light theme (sun icon, top right). Browser window about 1440 × 900, sidebar open, zoom 100%.
 - [ ] The app opens as **Tom Becker** (Account Executive, an employee). If you're signed in as someone else, bottom left → **Sign out**.
@@ -80,6 +81,35 @@ In a longer slot, finish it: **Ask a lawyer** → Dana Ruiz → **Send to the la
 - **"Ask a lawyer" doesn't appear:** you're signed in as an attorney. Bottom left → **Sign out** (back to Tom Becker).
 - **Export menu is empty:** export from the AI's reply, not your own message.
 - **Ollama isn't running:** the "Send it to … on this device" option just won't show. Nothing else changes.
+
+## If the internet goes down
+
+Tested 2026-10-28 with the network cut. What happens without a change:
+
+| | No network (fails at once) | Hanging network (captive portal, bad Wi-Fi) |
+|---|---|---|
+| The light | Correct for the demo email: the rules alone already find it likely privileged | Same, but each check waits about 6 s first |
+| Send to the counsel workspace (beat 2) | **Review needed** ("could not verify"), not Clear. The fail-safe works, but it spoils the beat | Same |
+| A chat reply | "(No reply: the AI service couldn't be reached…)" | Same, after about 10 s |
+
+So don't push through. Switch to offline mode, which takes about ten seconds:
+
+1. In the app's terminal, press Ctrl-C.
+2. Restart with Claude turned off:
+
+   ```bash
+   GATE_MODE=rules_only ANTHROPIC_API_KEY= .venv/bin/uvicorn app.main:app --port 8000
+   ```
+
+3. Reload the page. The chip at the bottom left reads **Rules only**.
+
+In offline mode all five beats give the same lights as the script, instantly, because the rules alone decide them (checked 2026-10-28). The only visible difference is the reply in beat 2, which reads "(Simulated reply: no API key is configured, so nothing left this machine.)…" Say so in one line, and turn it into a point:
+
+> "I'm offline, so the check runs on fixed rules alone, with nothing leaving this laptop. That matters, because sending a message to a checker is itself a disclosure."
+
+**For a real reply offline:** if Ollama is running with a model that loads (llama3.2 on this laptop), the Blocked line in beat 1 also offers **Send it to … on this device**, naming the model. Use that instead of the counsel workspace in beat 2. It's protected because nothing leaves the machine, and the local model writes a real answer (slower: allow 10–20 s).
+
+To go back online, restart without the two settings: `.venv/bin/uvicorn app.main:app --port 8000`.
 
 ## Numbers to have ready
 

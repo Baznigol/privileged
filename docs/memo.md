@@ -1,6 +1,6 @@
 # Privileged: a privilege gate for AI tools
 
-*One-page memo. Draft, 2026-10-22. Richard Basile, UNC School of Law. Items marked [TBD] wait on the Claude evals; items marked `TODO(verify)` wait on citation checks.*
+*One-page memo. Draft, 2026-10-28. Richard Basile, UNC School of Law. Items marked `TODO(verify)` wait on citation checks.*
 
 ## The problem
 
@@ -20,14 +20,14 @@ When something is blocked, it offers the safe alternative: a counsel-directed wo
 
 Tested against 60 written scenarios, from counsel's advice pasted into a consumer chatbot to look-alikes such as a lawyer mentioned at a charity run.
 
-| | Rules only | Rules + Claude |
+| | Rules only | Rules + Claude Sonnet 5.5 |
 |---|---|---|
-| Every expected Block caught | 100% | [TBD] |
-| Overall accuracy | 93.3% | [TBD] |
-| Privileged content shown Clear | 2.9% (one documented gap) | [TBD] |
-| Clean content flagged | 12.0% | [TBD] |
+| Every expected Block caught | 100% | 100% |
+| Overall accuracy | 93.3% | 91.7% |
+| Privileged content shown Clear | 2.9% (one documented gap) | 0.0% |
+| Clean content flagged | 12.0% | 8.0% |
 
-The deterministic rules are a floor: the model can raise a warning but cannot clear something the rules flag as likely privileged, and any error fails to Review needed, never to Clear.
+With Claude, every miss was a cautious extra warning, never privileged content let through; the full 60-scenario run costs about $2. The deterministic rules are a floor: the model can raise a warning but cannot clear something the rules flag as likely privileged, and any error fails to Review needed, never to Clear.
 
 ## Design choices worth discussing
 

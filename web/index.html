@@ -214,77 +214,157 @@
       <header class="hv-head"><h1 class="hv-title">How it works</h1></header>
       <div class="hv-tabs" id="learn-tabs" role="tablist" aria-label="How it works"></div>
 
-      <article class="doc" id="learn-explainer">
-        <p class="doc-lede">Privileged checks a message before it reaches an AI tool and tells you, in plain words, whether sending it could cost the company its legal protection. This page explains what happens between pressing a key and seeing the light. No legal or technical background needed.</p>
+      <div class="doc-layout" id="learn-explainer">
+      <article class="doc">
+        <p class="doc-lede">Privileged checks a message before it reaches an AI tool and tells you, in plain words, whether sending it could cost the company its legal protection.</p>
+        <p class="doc-sub">This page explains what happens between pressing a key and seeing the light. No legal or technical background needed.</p>
 
-        <h2>The problem it solves</h2>
-        <p>Conversations with the company's lawyers are usually protected by <em>attorney-client privilege</em>: the other side in a lawsuit can't demand to see them. Material prepared for a lawsuit has a similar shield, called <em>work product</em>. Both protections can be lost if the material is shared outside the circle that needs it. Lawyers call that a <em>waiver</em>.</p>
-        <p>AI tools make waiver easy. In February 2026, a federal court in New York (<em>United States v. Heppner</em>) held that a person's chats with a consumer AI chatbot were not protected, partly because the chatbot's privacy policy allowed the provider to share what users typed. Pasting a lawyer's advice into a tool like that can put the advice itself at risk. The mistake happens in a second, so the check has to happen in that second too.</p>
+        <div class="doc-lights">
+          <div><span class="pill green">Clear</span><p>Nothing privileged found, or the tool is safe for it. It sends.</p></div>
+          <div><span class="pill yellow">Review needed</span><p>It might be privileged, or the tool isn't fully safe. You choose what to do.</p></div>
+          <div><span class="pill red">Blocked</span><p>Likely privileged, headed somewhere that could waive protection. You get safe alternatives.</p></div>
+        </div>
 
-        <h2>One light, three questions</h2>
-        <p>Every message gets one of three lights: <span class="pill green">Clear</span> <span class="pill yellow">Review needed</span> <span class="pill red">Blocked</span>. To choose one, Privileged answers three questions.</p>
+        <section id="doc-problem">
+          <span class="doc-num">01</span>
+          <h2>The problem it solves</h2>
+          <p>Conversations with the company's lawyers are usually protected by <em>attorney-client privilege</em>: the other side in a lawsuit can't demand to see them. Material prepared for a lawsuit has a similar shield, called <em>work product</em>. Both protections can be lost if the material is shared outside the circle that needs it. Lawyers call that a <em>waiver</em>.</p>
+          <blockquote class="doc-quote">In February 2026, a federal court in New York (<em>United States v. Heppner</em>) held that a person's chats with a consumer AI chatbot were not protected, partly because the chatbot's privacy policy allowed the provider to share what users typed.</blockquote>
+          <p>Pasting a lawyer's advice into a tool like that can put the advice itself at risk. The mistake happens in a second, so the check has to happen in that second too.</p>
+        </section>
 
-        <h3>1. How privileged is the message?</h3>
-        <p>It looks for the elements a court would look for:</p>
-        <ul>
-          <li><b>A lawyer is involved.</b> It checks names and email addresses against the company's list of lawyers, including <em>when</em> each person was a lawyer. Someone who moved from Legal to Sales last year doesn't count for this year's emails.</li>
-          <li><b>It was meant to be confidential.</b></li>
-          <li><b>It asks for or gives legal advice</b>, rather than just mentioning a legal topic.</li>
-          <li><b>It was prepared because of a lawsuit</b>, actual or expected.</li>
-        </ul>
-        <p>The answer is <i>not privileged</i>, <i>possibly privileged</i> or <i>likely privileged</i>. A "Privileged &amp; Confidential" label counts as a clue, never as proof: a label doesn't make a lunch order privileged, and a missing label doesn't make legal advice fair game.</p>
+        <section id="doc-questions">
+          <span class="doc-num">02</span>
+          <h2>One light, three questions</h2>
+          <p>To choose a light, Privileged answers three questions.</p>
+          <ol class="doc-steps">
+            <li>
+              <h3>How privileged is the message?</h3>
+              <p>It looks for the elements a court would look for:</p>
+              <ul class="doc-checks">
+                <li><b>A lawyer is involved.</b> Names and email addresses are checked against the company's list of lawyers, including <em>when</em> each person was a lawyer. Someone who moved from Legal to Sales last year doesn't count for this year's emails.</li>
+                <li><b>It was meant to be confidential.</b></li>
+                <li><b>It asks for or gives legal advice</b>, rather than just mentioning a legal topic.</li>
+                <li><b>It was prepared because of a lawsuit</b>, actual or expected.</li>
+              </ul>
+              <p class="doc-note">A "Privileged &amp; Confidential" label counts as a clue, never as proof: a label doesn't make a lunch order privileged, and a missing label doesn't make legal advice fair game.</p>
+              <div class="doc-scale"><em>Answer</em><span>Not privileged</span><span>Possibly privileged</span><span>Likely privileged</span></div>
+            </li>
+            <li>
+              <h3>How safe is the AI tool?</h3>
+              <p>Each tool has a profile built from its terms: does the provider promise confidentiality, may it disclose what you send, does it train on your inputs, who else can see the conversation, and did a lawyer direct its use? A model running on your own computer counts as protected, because nothing leaves the machine.</p>
+              <div class="doc-scale"><em>Answer</em><span>Protected</span><span>Partly protected</span><span>Exposed</span></div>
+            </li>
+            <li>
+              <h3>What has this chat already seen?</h3>
+              <p>Once privileged material enters a chat, the chat remembers it. Everything that comes out of the chat afterwards, including the AI's own answers, is treated as privileged too: a summary of a lawyer's advice is still the lawyer's advice. The mark stays until a lawyer releases the chat.</p>
+              <p>Privileged also reads your last few messages together, so splitting advice into small pieces doesn't slip it past the check.</p>
+            </li>
+          </ol>
 
-        <h3>2. How safe is the AI tool?</h3>
-        <p>Each tool has a profile built from its terms: does the provider promise confidentiality, may it disclose what you send, does it train on your inputs, who else can see the conversation, and did a lawyer direct its use? From that profile, each tool is <i>protected</i>, <i>partly protected</i> or <i>exposed</i>. A model running on your own computer counts as protected, because nothing leaves the machine.</p>
+          <h3 class="doc-h3">Putting it together</h3>
+          <p>The answers combine through a simple, fixed table. The same inputs always give the same light.</p>
+          <div class="doc-table-wrap">
+            <table class="doc-table">
+              <thead><tr><th>The message is…</th><th>Protected tool</th><th>Partly protected</th><th>Exposed tool</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Not privileged</th><td><span class="pill green">Clear</span></td><td><span class="pill green">Clear</span></td><td><span class="pill green">Clear</span></td></tr>
+                <tr><th scope="row">Possibly privileged</th><td><span class="pill green">Clear</span></td><td><span class="pill yellow">Review needed</span></td><td><span class="pill yellow">Review needed</span></td></tr>
+                <tr><th scope="row">Likely privileged</th><td><span class="pill green">Clear</span></td><td><span class="pill yellow">Review needed</span></td><td><span class="pill red">Blocked</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-        <h3>3. What has this chat already seen?</h3>
-        <p>Once privileged material enters a chat, the chat remembers it. Everything that comes out of that chat afterwards, including the AI's own answers, is treated as privileged too: a summary of a lawyer's advice is still the lawyer's advice. The mark stays until a lawyer releases the chat. Privileged also reads your last few messages together, so splitting advice into small pieces doesn't slip it past the check.</p>
+        <section id="doc-readers">
+          <span class="doc-num">03</span>
+          <h2>Two readers: fixed rules and an AI</h2>
+          <p>Every message is read twice.</p>
+          <div class="doc-pair">
+            <div class="doc-card">
+              <span class="doc-card-tag">First</span>
+              <h3>Fixed rules</h3>
+              <p>Spot lawyers' names, forwarded emails, advice phrases ("my advice is…", "Legal says…"), lawsuit terms and labels.</p>
+              <ul><li>Instant</li><li>Work with no internet</li><li>Same answer every time</li></ul>
+            </div>
+            <div class="doc-card">
+              <span class="doc-card-tag">Then</span>
+              <h3>An AI reader (Claude)</h3>
+              <p>Adds judgment. Rules can't tell "Dana's birthday is Thursday" from "Dana advised against signing"; both name a lawyer.</p>
+              <ul><li>Reads for meaning</li><li>Must quote the words behind every score</li><li>Can't flag something on a hunch</li></ul>
+            </div>
+          </div>
+          <div class="doc-callout">
+            <b>The rules set the floor.</b> The AI can add a warning, but it can never clear a message the rules found likely privileged. It may lift a cautious "Review needed" only when it reads the message three times and all three readings agree there's nothing privileged.
+          </div>
+          <p>While you type, a quick check runs after each pause, so the light updates live. When you press Send, a fuller check runs, and that one decides.</p>
+        </section>
 
-        <h3>Putting it together</h3>
-        <p>Combining the answers is a simple, fixed table:</p>
-        <table class="doc-table">
-          <thead><tr><th>The message is…</th><th>Protected tool</th><th>Partly protected</th><th>Exposed tool</th></tr></thead>
-          <tbody>
-            <tr><td>Not privileged</td><td><span class="pill green">Clear</span></td><td><span class="pill green">Clear</span></td><td><span class="pill green">Clear</span></td></tr>
-            <tr><td>Possibly privileged</td><td><span class="pill green">Clear</span></td><td><span class="pill yellow">Review needed</span></td><td><span class="pill yellow">Review needed</span></td></tr>
-            <tr><td>Likely privileged</td><td><span class="pill green">Clear</span></td><td><span class="pill yellow">Review needed</span></td><td><span class="pill red">Blocked</span></td></tr>
-          </tbody>
-        </table>
+        <section id="doc-after">
+          <span class="doc-num">04</span>
+          <h2>What happens after the light</h2>
+          <dl class="doc-outcomes">
+            <div><dt><span class="pill green">Clear</span></dt><dd>The message is sent and recorded.</dd></div>
+            <div><dt><span class="pill yellow">Review needed</span></dt><dd>Nothing is sent until you choose: send it to a protected workspace, remove the privileged parts, ask a lawyer, or send it anyway with a reason. A reasoned "send anyway" is recorded, and a lawyer reviews it afterwards.</dd></div>
+            <div><dt><span class="pill red">Blocked</span></dt><dd>There's no "send anyway." Instead you get safe ways to do the same work: move to a protected workspace, use a model on your own computer, start a fresh chat, or send a version with the privileged parts removed. That version is checked again before it goes anywhere.</dd></div>
+          </dl>
+        </section>
 
-        <h2>Two readers: fixed rules and an AI</h2>
-        <p>The message is read twice.</p>
-        <ul>
-          <li><b>Fixed rules</b> come first. They spot lawyers' names, forwarded emails, advice phrases ("my advice is…", "Legal says…"), lawsuit terms and labels. They're instant, they work with no internet, and they give the same answer every time.</li>
-          <li><b>An AI reader</b> (Claude) adds judgment. Rules can't tell "Dana's birthday is Thursday" from "Dana advised against signing"; both name a lawyer. The AI reads for meaning, and it must quote the exact words behind every score, so it can't flag something on a hunch.</li>
-        </ul>
-        <p>The rules set the floor. The AI can add a warning, but it can never clear a message the rules found likely privileged. It may lift a cautious "Review needed" only when it reads the message three times and all three readings agree there's nothing privileged.</p>
-        <p>While you type, a quick check runs after each pause, so the light updates live. When you press Send, a fuller check runs, and that one decides.</p>
+        <section id="doc-people">
+          <span class="doc-num">05</span>
+          <h2>Who decides, and what's recorded</h2>
+          <div class="doc-pair">
+            <div class="doc-card">
+              <h3>Only lawyers confirm</h3>
+              <p>Only a lawyer can confirm that a lawyer directed the use of an AI tool, or release a marked chat, and always in their own name. Employees use <b>Ask a lawyer</b>, which sends the request to the <b>Reviews</b> page. The server enforces this, not just the screen.</p>
+            </div>
+            <div class="doc-card">
+              <h3>A log without the words</h3>
+              <p>Every decision goes into the <b>Privilege log</b>: when, which tool, which light, which rules, who confirmed it and under which matter. It never stores what you wrote, only a <em>fingerprint</em>: a short code that shows whether two messages were identical but can't be turned back into the words.</p>
+            </div>
+          </div>
+        </section>
 
-        <h2>What happens after the light</h2>
-        <ul>
-          <li><span class="pill green">Clear</span> The message is sent and recorded.</li>
-          <li><span class="pill yellow">Review needed</span> Nothing is sent until you choose: send it to a protected workspace, remove the privileged parts, ask a lawyer, or send it anyway with a reason. A reasoned "send anyway" is recorded, and a lawyer reviews it afterwards.</li>
-          <li><span class="pill red">Blocked</span> There's no "send anyway." Privileged offers the safe ways to do the same work instead: move to a protected workspace, use a model on your own computer, start a fresh chat, or send a version with the privileged parts removed. That version is checked again before it goes anywhere.</li>
-        </ul>
+        <section id="doc-failsafe">
+          <span class="doc-num">06</span>
+          <h2>Built to fail safe</h2>
+          <ul class="doc-checks">
+            <li>If anything goes wrong (the AI reader times out, refuses, or returns nonsense), the light is <span class="pill yellow">Review needed</span>, never <span class="pill green">Clear</span>.</li>
+            <li>Checking a message is itself a kind of sharing, so the check can run with no internet at all, using the fixed rules alone or a model on this computer. The chip at the bottom left shows which mode is on.</li>
+          </ul>
+        </section>
 
-        <h2>Who can decide what</h2>
-        <p>Only a lawyer can confirm that a lawyer directed the use of an AI tool, or release a marked chat, and always in their own name. Employees use <b>Ask a lawyer</b>, which sends the request to the <b>Reviews</b> page. The server enforces this, not just the screen.</p>
+        <section id="doc-testing">
+          <span class="doc-num">07</span>
+          <h2>How we know it works</h2>
+          <p>Privileged is tested against written cases: lawyers' emails, business chatter, look-alikes such as a lawyer organizing a charity run, split messages and exported summaries. Latest run, with Claude:</p>
+          <div class="doc-stats">
+            <div><b>60</b><span>written test cases</span></div>
+            <div><b>100%</b><span>of cases that should be blocked were blocked</span></div>
+            <div><b>0</b><span>privileged cases shown Clear</span></div>
+            <div><b>8%</b><span>of harmless cases got an extra warning</span></div>
+          </div>
+          <p>Where it erred, it erred toward caution. You can try every case on the <b>Example cases</b> page.</p>
+        </section>
 
-        <h2>What gets recorded</h2>
-        <p>Every decision goes into the <b>Privilege log</b>: when, which tool, which light, which rules, who confirmed it and under which matter. The log never stores what you wrote. It keeps a <em>fingerprint</em> instead: a short code computed from the text that can show later whether two messages were identical, but can't be turned back into the words.</p>
-
-        <h2>Built to fail safe</h2>
-        <ul>
-          <li>If anything goes wrong (the AI reader times out, refuses, or returns nonsense), the light is <span class="pill yellow">Review needed</span>, never <span class="pill green">Clear</span>.</li>
-          <li>Checking a message is itself a kind of sharing, so the check can run with no internet at all, using the fixed rules alone or a model on this computer. The chip at the bottom left shows which mode is on.</li>
-        </ul>
-
-        <h2>How we know it works</h2>
-        <p>Privileged is tested against 60 written cases: lawyers' emails, business chatter, look-alikes such as a lawyer organizing a charity run, split messages and exported summaries. In the latest run with Claude, it caught every case that should be blocked and showed no privileged case as Clear. Where it erred, it erred toward caution. You can try every case on the <b>Example cases</b> page.</p>
-
-        <h2>What it is not</h2>
-        <p>Privileged is triage, not a legal decision. It flags risk so people pause at the right moment; lawyers decide what is privileged. The AI tools in this demo are simulated profiles, not real products, and every person and company in it is fictional.</p>
+        <section id="doc-not" class="doc-closing">
+          <h2>What it is not</h2>
+          <p>Privileged is triage, not a legal decision. It flags risk so people pause at the right moment; lawyers decide what is privileged. The AI tools in this demo are simulated profiles, not real products, and every person and company in it is fictional.</p>
+        </section>
       </article>
+
+      <nav class="doc-toc" aria-label="On this page">
+        <span>On this page</span>
+        <a href="#doc-problem">The problem</a>
+        <a href="#doc-questions">Three questions</a>
+        <a href="#doc-readers">Two readers</a>
+        <a href="#doc-after">After the light</a>
+        <a href="#doc-people">Who decides</a>
+        <a href="#doc-failsafe">Fail-safes</a>
+        <a href="#doc-testing">Testing</a>
+        <a href="#doc-not">What it is not</a>
+      </nav>
+      </div>
 
       <div class="faq" id="learn-faq" hidden>
         <details><summary>Does Privileged read what I type?</summary>

@@ -18,7 +18,9 @@ SYSTEM = (
 
 @lru_cache
 def _client() -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key)
+    # Fail fast when the network is down (connect), but give long replies time to finish (read).
+    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key, max_retries=1,
+                               timeout=anthropic.Timeout(120.0, connect=5.0))
 
 
 def chat(history: list[Message], text: str, destination_label: str, extra_system: str = "",
@@ -32,6 +34,8 @@ def chat(history: list[Message], text: str, destination_label: str, extra_system
             messages=messages,
             output_config={"effort": effort or "medium"},
         )
+    except (anthropic.APIConnectionError, anthropic.APITimeoutError):
+        return "(No reply: the AI service couldn't be reached. The privilege check still ran and was logged.)"
     except anthropic.APIError as exc:
         return f"(The assistant could not reply: {type(exc).__name__}.)"
     if response.stop_reason == "refusal":

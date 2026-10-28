@@ -90,7 +90,9 @@ def _call_anthropic(text: str, mode: str, version: str) -> _LLMScores:
     model = settings.classifier_model_fast if mode == "live" else settings.classifier_model_full
     effort = policy["effort_live"] if mode == "live" else policy["effort_send"]
     try:
-        response = _client().with_options(timeout=_timeout_s(mode)).messages.parse(
+        # A short connect timeout, so a dead network fails fast to Review needed instead of hanging.
+        timeout = anthropic.Timeout(_timeout_s(mode), connect=min(3.0, _timeout_s(mode)))
+        response = _client().with_options(timeout=timeout).messages.parse(
             model=model,
             max_tokens=2048,
             # Frozen prompt first, cached; user text after it.
