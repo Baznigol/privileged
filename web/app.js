@@ -1080,6 +1080,7 @@ function wire() {
   $("#open-scenarios").addEventListener("click", showScenarios);
   $("#open-learn").addEventListener("click", () => showLearn("explainer"));
   setupLearnToc();
+  setupFaq();
   $("#open-tour").addEventListener("click", () => showTour(0));
   $("#see-all-chats").addEventListener("click", showAllChats);
   $("#chats-search").addEventListener("input", renderAllChats);
@@ -2161,6 +2162,36 @@ function showLearn(tab) {
   hvTabs($("#learn-tabs"), [["explainer", "The explainer"], ["faq", "Common questions"]], tab, showLearn);
   $("#learn-explainer").hidden = tab !== "explainer";
   $("#learn-faq").hidden = tab !== "faq";
+}
+
+// Common questions: answers slide open and closed instead of jumping.
+function setupFaq() {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const ease = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+  for (const d of document.querySelectorAll(".faq details")) {
+    const summary = d.querySelector("summary");
+    const answer = d.querySelector("p");
+    let running = null, fade = null;
+    summary.addEventListener("click", (e) => {
+      e.preventDefault();
+      const opening = !d.classList.contains("is-open");
+      d.classList.toggle("is-open", opening);
+      if (reduced.matches) { d.open = opening; return; }
+      const from = d.getBoundingClientRect().height;  // mid-animation height if interrupted
+      running?.cancel();
+      fade?.cancel();
+      d.open = true;
+      const border = d.offsetHeight - d.clientHeight;
+      const to = opening ? d.offsetHeight : summary.offsetHeight + border;
+      d.style.overflow = "hidden";
+      running = d.animate({ height: [`${from}px`, `${to}px`] }, { duration: opening ? 340 : 260, easing: ease });
+      fade = answer.animate(opening
+        ? { opacity: [0, 1], transform: ["translateY(-6px)", "translateY(0)"] }
+        : { opacity: [1, 0], transform: ["translateY(0)", "translateY(-4px)"] },
+      { duration: opening ? 320 : 180, delay: opening ? 60 : 0, easing: ease, fill: opening ? "backwards" : "forwards" });
+      running.onfinish = () => { d.open = opening; d.style.overflow = ""; fade.cancel(); running = fade = null; };
+    });
+  }
 }
 
 // "On this page": jump to a section, and mark the one being read.
