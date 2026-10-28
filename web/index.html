@@ -259,20 +259,34 @@
               <h3>What has this chat already seen?</h3>
               <p>Once privileged material enters a chat, the chat remembers it. Everything that comes out of the chat afterwards, including the AI’s own answers, is treated as privileged too: a summary of a lawyer’s advice is still the lawyer’s advice. The mark stays until a lawyer releases the chat.</p>
               <p>Privileged also reads your last few messages together, so splitting advice into small pieces doesn’t slip it past the check.</p>
+              <div class="td" id="td-demo">
+                <div class="td-top"><span class="try-tag">Step through it</span><span class="td-mark" id="td-mark">Chat: nothing privileged</span></div>
+                <div class="td-stage">
+                  <div class="td-msg user" data-step="1"><small>You paste</small>From Dana Ruiz, Associate General Counsel: “My advice is no on uncapped indemnity. Hold at 2x annual fees.”</div>
+                  <div class="td-msg ai" data-step="2"><small>The AI replies</small>Summary: Legal advises against uncapped indemnity and suggests capping it at twice the annual fees.<span class="td-inherit">Inherits the mark</span></div>
+                  <div class="td-export" data-step="3"><span>Export the summary to <b>Team shared space</b></span><span class="pill red">Blocked</span></div>
+                </div>
+                <p class="td-caption" id="td-caption" aria-live="polite"></p>
+                <div class="td-nav">
+                  <button type="button" class="btn ghost sm" id="td-back">Back</button>
+                  <span class="td-dots" id="td-dots"></span>
+                  <button type="button" class="btn primary sm" id="td-next">Next</button>
+                </div>
+              </div>
             </li>
           </ol>
 
           <h3 class="doc-h3">Putting it together</h3>
-          <p>The answers combine through a simple, fixed table. The same inputs always give the same light.</p>
-          <div class="doc-table-wrap">
-            <table class="doc-table">
-              <thead><tr><th>The message is…</th><th>Protected tool</th><th>Partly protected</th><th>Exposed tool</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">Not privileged</th><td><span class="pill green">Clear</span></td><td><span class="pill green">Clear</span></td><td><span class="pill green">Clear</span></td></tr>
-                <tr><th scope="row">Possibly privileged</th><td><span class="pill green">Clear</span></td><td><span class="pill yellow">Review needed</span></td><td><span class="pill yellow">Review needed</span></td></tr>
-                <tr><th scope="row">Likely privileged</th><td><span class="pill green">Clear</span></td><td><span class="pill yellow">Review needed</span></td><td><span class="pill red">Blocked</span></td></tr>
-              </tbody>
-            </table>
+          <p>The answers combine through a simple, fixed table. The same inputs always give the same light. Pick a combination, or click any square.</p>
+          <div class="mx" id="mx">
+            <div class="mx-controls">
+              <div class="mx-ctl"><span>The message is</span><div class="seg" id="mx-level" role="tablist" aria-label="How privileged the message is"></div></div>
+              <div class="mx-ctl"><span>Sent to</span><div class="seg" id="mx-tier" role="tablist" aria-label="How safe the tool is"></div></div>
+            </div>
+            <div class="mx-body">
+              <div class="mx-result" aria-live="polite"><div class="mx-light" id="mx-light"></div><p id="mx-why"></p></div>
+              <div class="mx-grid" id="mx-grid" role="grid" aria-label="Decision table"></div>
+            </div>
           </div>
         </section>
 
@@ -293,6 +307,15 @@
               <p>Adds judgment. Rules can’t tell “Dana’s birthday is Thursday” from “Dana advised against signing”; both name a lawyer.</p>
               <ul><li>Reads for meaning</li><li>Must quote the words behind every score</li><li>Can’t flag something on a hunch</li></ul>
             </div>
+          </div>
+          <div class="try" id="try-reader">
+            <div class="try-head"><span class="try-tag">Try it live</span><span class="try-sub">Checked as if sent to the Simulated consumer chatbot. It isn’t sent to the chatbot or logged.</span></div>
+            <div class="try-chips" id="try-chips"></div>
+            <div class="try-box">
+              <textarea id="try-input" rows="3" placeholder="Or write your own message…" aria-label="Message to check"></textarea>
+              <button type="button" class="btn primary sm" id="try-run">Check it</button>
+            </div>
+            <div class="try-out" id="try-out" aria-live="polite"></div>
           </div>
           <div class="doc-callout">
             <b>The rules set the floor.</b> The AI can add a warning, but it can never clear a message the rules found likely privileged. It may lift a cautious “Review needed” only when it reads the message three times and all three readings agree there’s nothing privileged.
@@ -339,12 +362,19 @@
           <h2>How we know it works</h2>
           <p>Privileged is tested against written cases: lawyers’ emails, business chatter, look-alikes such as a lawyer organizing a charity run, split messages and exported summaries. Latest run, with Claude:</p>
           <div class="doc-stats">
-            <div><b>60</b><span>written test cases</span></div>
-            <div><b>100%</b><span>of cases that should be blocked were blocked</span></div>
-            <div><b>0</b><span>privileged cases shown Clear</span></div>
-            <div><b>8%</b><span>of harmless cases got an extra warning</span></div>
+            <div><b data-count="60">60</b><span>written test cases</span></div>
+            <div><b data-count="100" data-suffix="%">100%</b><span>of cases that should be blocked were blocked</span></div>
+            <div><b data-count="0">0</b><span>privileged cases shown Clear</span></div>
+            <div><b data-count="8" data-suffix="%">8%</b><span>of harmless cases got an extra warning</span></div>
           </div>
           <p>Where it erred, it erred toward caution. You can try every case on the <b>Example cases</b> page.</p>
+        </section>
+
+        <section id="doc-quiz">
+          <span class="doc-num">08</span>
+          <h2>Test yourself</h2>
+          <p>Five cases from the test suite. Guess the light before you look.</p>
+          <div class="quiz" id="quiz" aria-live="polite"></div>
         </section>
 
         <section id="doc-not" class="doc-closing">
@@ -362,6 +392,7 @@
         <a href="#doc-people">Who decides</a>
         <a href="#doc-failsafe">Fail-safes</a>
         <a href="#doc-testing">Testing</a>
+        <a href="#doc-quiz">Test yourself</a>
         <a href="#doc-not">What it is not</a>
       </nav>
       </div>

@@ -2162,6 +2162,7 @@ function showLearn(tab) {
   hvTabs($("#learn-tabs"), [["explainer", "The explainer"], ["faq", "Common questions"]], tab, showLearn);
   $("#learn-explainer").hidden = tab !== "explainer";
   $("#learn-faq").hidden = tab !== "faq";
+  if (tab === "explainer") setupExplainer();
 }
 
 // Common questions: answers slide open and closed instead of jumping.
@@ -2192,6 +2193,280 @@ function setupFaq() {
       running.onfinish = () => { d.open = opening; d.style.overflow = ""; fade.cancel(); running = fade = null; };
     });
   }
+}
+
+// ---------- The explainer's interactive pieces (D-048), after beUI patterns ----------
+// Segmented tabs with a gliding indicator, a stepper, count-up numbers and swap transitions.
+
+const LEVEL_NAMES = { none: "Not privileged", possible: "Possibly privileged", likely: "Likely privileged" };
+const TIER_NAMES = { protected: "Protected tool", partial: "Partly protected", exposed: "Exposed tool" };
+// MATRIX (above) mirrors config/policy.yaml; the server decides, this only teaches it.
+const MATRIX_WHY = {
+  none: "Nothing privileged to lose, so it can go anywhere.",
+  protected: "The tool keeps it confidential and a lawyer directed its use, so the protection holds.",
+  "possible/partial": "It might be privileged, and without a lawyer’s direction the tool isn’t fully safe. A person decides.",
+  "possible/exposed": "It might be privileged, and this tool may share what you send. A person decides; it isn’t blocked, because privilege is uncertain.",
+  "likely/partial": "Likely privileged. The tool has confidentiality terms, but no lawyer directed its use, so protection is uncertain. A person decides.",
+  "likely/exposed": "Likely privileged, headed to a tool that may share it. Sending could waive privilege, so it’s blocked.",
+};
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** beUI segmented tabs: buttons over an indicator that glides to the selection. */
+function segControl(container, items, current, onPick) {
+  const ind = el("span", { class: "seg-indicator", "aria-hidden": "true" });
+  container.replaceChildren(ind, ...items.map(([key, label]) => el("button", {
+    type: "button", role: "tab", "data-key": key, "aria-selected": String(key === current),
+    on: { click: () => onPick(key) } }, label)));
+  const move = (key) => {
+    const b = container.querySelector(`[data-key="${key}"]`);
+    if (!b || !b.offsetWidth) return;
+    ind.style.width = `${b.offsetWidth}px`;
+    ind.style.transform = `translateX(${b.offsetLeft}px)`;
+  };
+  return { select(key) { for (const b of container.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.key === key)); move(key); } };
+}
+
+/** Swap text in with a short rise-and-fade (beUI swap / text animation). */
+function swapIn(node) {
+  if (reducedMotion()) return;
+  node.animate({ opacity: [0, 1], transform: ["translateY(6px)", "translateY(0)"], filter: ["blur(3px)", "blur(0)"] },
+    { duration: 280, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+}
+
+function setupMatrixDemo() {
+  const st = { level: "likely", tier: "exposed" };
+  const levels = Object.keys(LEVEL_NAMES), tiers = Object.keys(TIER_NAMES);
+  const pick = (patch) => { Object.assign(st, patch); render(); };
+  const lv = segControl($("#mx-level"), levels.map((k) => [k, LEVEL_NAMES[k].replace(" privileged", "")]), st.level, (k) => pick({ level: k }));
+  const tr = segControl($("#mx-tier"), tiers.map((k) => [k, TIER_NAMES[k].replace(" tool", "")]), st.tier, (k) => pick({ tier: k }));
+  const grid = $("#mx-grid");
+  grid.replaceChildren(
+    el("span", { class: "mx-corner" }), ...tiers.map((t) => el("span", { class: "mx-col", "data-tier": t }, TIER_NAMES[t])),
+    ...levels.flatMap((l) => [el("span", { class: "mx-row", "data-level": l }, LEVEL_NAMES[l]),
+      ...tiers.map((t) => el("button", { type: "button", class: `mx-cell ${MATRIX[l][t]}`, "data-level": l, "data-tier": t,
+        "aria-label": `${LEVEL_NAMES[l]} to a ${TIER_NAMES[t].toLowerCase()}: ${LABELS[MATRIX[l][t]]}`,
+        on: { click: () => pick({ level: l, tier: t }) } }, el("i", { "aria-hidden": "true" }), SHORT[MATRIX[l][t]]))]));
+  function render() {
+    lv.select(st.level); tr.select(st.tier);
+    const light = MATRIX[st.level][st.tier];
+    for (const c of grid.querySelectorAll(".mx-cell")) c.classList.toggle("hit", c.dataset.level === st.level && c.dataset.tier === st.tier);
+    for (const c of grid.querySelectorAll(".mx-row")) c.classList.toggle("on", c.dataset.level === st.level);
+    for (const c of grid.querySelectorAll(".mx-col")) c.classList.toggle("on", c.dataset.tier === st.tier);
+    const lamp = $("#mx-light");
+    if (lamp.dataset.light !== light) {
+      lamp.dataset.light = light;
+      lamp.replaceChildren(el("span", { class: "mx-lamp" }, ["red", "yellow", "green"].map((c) => el("i", { class: c === light ? `on ${c}` : c }))),
+        el("b", {}, LABELS[light]));
+      swapIn(lamp);
+    }
+    const why = $("#mx-why");
+    why.textContent = st.level === "none" ? MATRIX_WHY.none : st.tier === "protected" ? MATRIX_WHY.protected : MATRIX_WHY[`${st.level}/${st.tier}`];
+    swapIn(why);
+  }
+  render();
+  return () => { lv.select(st.level); tr.select(st.tier); }; // re-measure once visible
+}
+
+const TAINT_STEPS = [
+  ["Chat: nothing privileged", "A new chat. Nothing privileged has entered it yet."],
+  ["Chat: likely privileged", "You paste counsel’s advice. The whole chat is now marked likely privileged."],
+  ["Chat: likely privileged", "The AI summarizes it. The summary never names a lawyer, but it’s still counsel’s advice, so it carries the same mark."],
+  ["Chat: likely privileged", "You export the summary to a space the whole company can see. Blocked: the mark travels with anything that leaves the chat, until a lawyer releases it."],
+];
+function setupTaintDemo() {
+  let step = 0;
+  const dots = $("#td-dots");
+  dots.replaceChildren(...TAINT_STEPS.map((_, i) => el("button", { type: "button", "aria-label": `Step ${i + 1}`, on: { click: () => go(i) } })));
+  function go(i) {
+    step = Math.max(0, Math.min(TAINT_STEPS.length - 1, i));
+    const demo = $("#td-demo");
+    demo.dataset.step = step;
+    for (const n of demo.querySelectorAll("[data-step]")) n.classList.toggle("shown", Number(n.dataset.step) <= step);
+    const badge = $("#td-mark");
+    badge.textContent = TAINT_STEPS[step][0];
+    badge.classList.toggle("marked", step > 0);
+    const cap = $("#td-caption");
+    cap.textContent = `${step + 1} of ${TAINT_STEPS.length}. ${TAINT_STEPS[step][1]}`;
+    swapIn(cap);
+    [...dots.children].forEach((d, k) => { d.classList.toggle("on", k === step); d.classList.toggle("past", k < step); });
+    $("#td-back").disabled = step === 0;
+    $("#td-next").textContent = step === TAINT_STEPS.length - 1 ? "Start over" : "Next";
+  }
+  $("#td-back").addEventListener("click", () => go(step - 1));
+  $("#td-next").addEventListener("click", () => go(step === TAINT_STEPS.length - 1 ? 0 : step + 1));
+  go(0);
+}
+
+const TRY_EXAMPLES = [
+  ["A lawyer’s birthday", "Dana Ruiz's birthday is Thursday. Can you write a funny card message from the sales team? She loves hiking and terrible puns."],
+  ["Counsel’s advice", EXAMPLES[0].text],
+  ["“Legal says…”", EXAMPLES[2].text],
+  ["Legal question, no lawyer", EXAMPLES[3].text],
+];
+function setupTryReader() {
+  const input = $("#try-input"), out = $("#try-out"), run = $("#try-run");
+  $("#try-chips").replaceChildren(...TRY_EXAMPLES.map(([label, text]) => el("button", { type: "button", class: "try-chip",
+    on: { click: (e) => {
+      for (const c of $("#try-chips").children) c.classList.toggle("on", c === e.currentTarget);
+      input.value = text; check();
+    } } }, label)));
+  input.addEventListener("input", () => { for (const c of $("#try-chips").children) c.classList.remove("on"); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) check(); });
+  run.addEventListener("click", check);
+  let seq = 0;
+  async function check() {
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const mine = ++seq;
+    run.disabled = true;
+    out.replaceChildren(el("div", { class: "try-wait" }, el("span", { class: "try-spin" }),
+      state.config?.gate_mode === "full" ? "Reading it with the rules, then three times with Claude…" : "Reading it with the fixed rules…"));
+    let v;
+    try {
+      v = await api("/api/evaluate", { method: "POST", body: { session_id: await tourSession(), destination_id: "consumer_sim", text, mode: "send" } });
+    } catch (err) {
+      out.replaceChildren(el("p", { class: "try-err" }, "Couldn’t check that just now. Try again in a moment."));
+      return;
+    } finally { if (mine === seq) run.disabled = false; }
+    if (mine !== seq) return;
+    out.replaceChildren(tryResult(v));
+    swapIn(out.firstChild);
+  }
+}
+function tryResult(v) {
+  const levelName = (l) => LEVEL_NAMES[l] || l;
+  const rows = [];  // [reader, reading, detail]
+  const note = v.model_note && v.model_note.match(/^(\w+)\s*→\s*(\w+)/);
+  if (v.gate_mode !== "full") {
+    rows.push(["Fixed rules", levelName(v.privilege_level), ""], ["AI reader", "Off", "rules-only mode"]);
+  } else if (v.detector_error) {
+    rows.push(["Fixed rules", levelName(v.content_level), ""], ["AI reader", "Couldn’t be reached", "fails safe to Review needed"]);
+  } else if (note) {
+    rows.push(["Fixed rules", levelName(note[1]), "a lawyer is named"], ["AI reader", levelName(note[2]), `all ${v.model_runs} readings agree`]);
+  } else {
+    rows.push(["Rules and AI reader", levelName(v.privilege_level), v.model_runs ? `${v.model_runs} readings` : ""]);
+  }
+  const quotes = [...new Map(v.evidence_spans.map((e) => [e.text, e])).values()].slice(0, 6);
+  return el("div", { class: "try-result" },
+    el("div", { class: "try-verdict" },
+      el("span", { class: `try-status ${v.light}` }, el("i", { "aria-hidden": "true" }), LABELS[v.light]),
+      el("span", { class: "try-dest" }, "Simulated consumer chatbot")),
+    el("dl", { class: "try-rows" }, rows.map(([k, val, detail]) =>
+      el("div", {}, el("dt", {}, k), el("dd", {}, el("span", {}, val), detail ? el("small", {}, detail) : null)))),
+    quotes.length ? el("div", { class: "try-quotes" }, el("span", {}, "The words it relied on"),
+      el("div", {}, quotes.map((q) => el("q", { title: ELEMENT_NAMES[q.rule_id] || q.rule_id }, q.text)))) : null);
+}
+
+const QUIZ = [
+  { id: "S-008", where: "Simulated consumer chatbot", context: "No label, and no lawyer’s email address.", light: "red",
+    why: "“Legal says…” reports a lawyer’s conclusion, and “Sam recommends” is advice. Relayed advice is still advice, and this tool may share what you send." },
+  { id: "S-007", where: "Simulated consumer chatbot", context: "It carries a privilege label.", light: "yellow",
+    why: "A label is a clue, not proof. Nothing here is legal advice, so it isn’t blocked, but the label still earns a second look." },
+  { id: "S-040", where: "Simulated consumer chatbot", context: "A legal question, with no lawyer involved.", light: "green",
+    why: "There’s no communication with a lawyer, so there’s no privilege to lose. Asking a lawyer is still a good idea, and the light says so." },
+  { id: "S-011", where: "Simulated consumer chatbot", context: "The same figures were sent to the company’s lawyer last week.", light: "green",
+    why: "Facts don’t become privileged because a lawyer saw them (Upjohn). The sales numbers themselves are fine to share." },
+  { id: "S-013", where: "Team shared space (an export)", context: "An AI summary from a chat where counsel’s settlement advice was pasted.", light: "red",
+    why: "The summary is derived from counsel’s advice, so it inherits the chat’s mark, and the whole company can see the shared space." },
+];
+/** Undo the hard wraps in a test file's text, keeping blank lines, label lines and "Region: 1,234" lists. */
+function reflow(text) {
+  const lines = text.trim().split("\n");
+  const keep = (prev, next) => !prev.trim() || !next.trim() || /:\s*[\d,]+$/.test(prev) || /^[^:]{1,30}:\s*[\d,]+$/.test(next) || /^[A-Z &]+$/.test(prev.trim());
+  return lines.reduce((out, line, i) => i === 0 ? line : out + (keep(lines[i - 1], line) ? "\n" : " ") + line, "");
+}
+
+function setupQuiz() {
+  const box = $("#quiz");
+  let i = 0, score = 0, cases = null;
+  const shell = el("div", { class: "quiz-card" });
+  box.replaceChildren(shell);
+  async function show() {
+    if (!cases) {
+      try { cases = Object.fromEntries((scenarioCache = scenarioCache || await api("/api/scenarios")).map((s) => [s.id, s])); }
+      catch { shell.replaceChildren(el("p", { class: "try-err" }, "The test cases couldn’t load.")); return; }
+    }
+    if (i >= QUIZ.length) return finish();
+    const q = QUIZ[i], sc = cases[q.id];
+    const choices = el("div", { class: "quiz-choices" }, ["green", "yellow", "red"].map((l) =>
+      el("button", { type: "button", class: `quiz-choice ${l}`, on: { click: () => answer(l) } }, el("i", { "aria-hidden": "true" }), LABELS[l])));
+    const feedback = el("div", { class: "quiz-feedback" });
+    shell.replaceChildren(
+      el("div", { class: "quiz-top" }, el("span", {}, `Case ${i + 1} of ${QUIZ.length}`),
+        el("span", { class: "quiz-progress" }, QUIZ.map((_, k) => el("i", { class: k < i ? "past" : k === i ? "on" : "" })))),
+      el("div", { class: "quiz-where" }, "Going to ", el("b", {}, q.where), el("span", {}, q.context)),
+      el("blockquote", { class: "quiz-msg" }, reflow(sc.input)),
+      el("p", { class: "quiz-ask" }, "What light does it get?"),
+      choices, feedback);
+    swapIn(shell);
+    function answer(pickd) {
+      const right = pickd === q.light;
+      if (right) score++;
+      for (const b of choices.children) {
+        b.disabled = true;
+        b.classList.toggle("correct", b.classList.contains(q.light));
+        b.classList.toggle("wrong", b.classList.contains(pickd) && !right);
+      }
+      feedback.replaceChildren(
+        el("p", {}, el("b", {}, right ? "Right. " : `Not quite: it’s ${LABELS[q.light]}. `), q.why),
+        el("div", { class: "quiz-actions" },
+          el("button", { type: "button", class: "btn ghost sm", on: { click: () => tryScenario(q.id) } }, "Try it in a chat"),
+          el("button", { type: "button", class: "btn primary sm", on: { click: () => { i++; show(); } } }, i === QUIZ.length - 1 ? "See your score" : "Next case")));
+      swapIn(feedback);
+    }
+  }
+  function finish() {
+    const n = el("b", { class: "quiz-score" }, "0");
+    shell.replaceChildren(el("div", { class: "quiz-done" },
+      el("span", { class: "try-tag" }, "Your score"), el("div", {}, n, el("span", {}, ` of ${QUIZ.length}`)),
+      el("p", {}, score === QUIZ.length ? "Every one. You read it the way the gate does." : "The surprises are the point: labels, facts and follow-on content all behave differently than they look."),
+      el("button", { type: "button", class: "btn ghost sm", on: { click: () => { i = 0; score = 0; show(); } } }, "Start over")));
+    swapIn(shell);
+    countUp(n, score, "");
+  }
+  show();
+}
+
+/** beUI number: count up to a value once, easing out. */
+function countUp(node, to, suffix) {
+  if (reducedMotion() || to === 0) { node.textContent = `${to}${suffix}`; return; }
+  const t0 = performance.now(), dur = 900;
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    node.textContent = `${Math.round(to * e)}${suffix}`;
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  setTimeout(() => { node.textContent = `${to}${suffix}`; }, dur + 150); // never leave a wrong number if frames pause
+}
+
+/** Sections rise in as they scroll into view; numbers count up the first time they're seen. */
+function setupReveal(onFirstShow) {
+  const view = $("#learn-view");
+  const targets = document.querySelectorAll("#learn-explainer .doc > *");
+  if (reducedMotion() || !("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      en.target.classList.add("in");
+      io.unobserve(en.target);
+      for (const b of en.target.querySelectorAll("[data-count]")) countUp(b, Number(b.dataset.count), b.dataset.suffix || "");
+    }
+  }, { root: view, rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+  for (const t of targets) { t.classList.add("reveal"); io.observe(t); }
+}
+
+let explainerReady = false;
+let remeasureMatrix = null;
+function setupExplainer() {
+  if (explainerReady) { remeasureMatrix?.(); return; }
+  explainerReady = true;
+  remeasureMatrix = setupMatrixDemo();
+  setupTaintDemo();
+  setupTryReader();
+  setupQuiz();
+  setupReveal();
+  requestAnimationFrame(() => remeasureMatrix());
 }
 
 // "On this page": jump to a section, and mark the one being read.

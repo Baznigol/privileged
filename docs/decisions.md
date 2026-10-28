@@ -231,3 +231,15 @@ Richard needed the tour to carry a full explanation for teams seeing the app for
 ## D-047 — 2026-10-28 — Fail fast when the network is down; offline demo fallback
 
 An outage test (Claude's address unreachable, key still set) showed the fail-safe holding (lights never fell to Clear), but a hanging network made each send wait about 30 s and a chat reply could wait up to 10 minutes. The classifier now has a 3 s connect timeout inside its existing live/send limits, and the chat client a 5 s connect timeout (120 s to read a long reply) with one retry. A hanging network now costs about 6 s per check and 10 s per reply, and a failed reply says plainly that the AI service couldn't be reached. Thresholds and the light logic are unchanged. `docs/demo-script.md` documents switching to `GATE_MODE=rules_only` mid-demo; all five beats give the scripted lights in that mode.
+
+## D-048 — 2026-10-28 — An interactive explainer
+
+Richard asked for the explainer to be interactive, like Common questions, to keep readers involved, taking inspiration from beUI. Five pieces, re-implemented in plain JS/CSS after beUI patterns (segmented tabs with a gliding indicator, a stepper, number count-up, swap transitions; beUI's ease-out curve and reduced-motion rules):
+
+- **Decision table you can play with.** Pick a message level and a tool (or click a square); a lamp and one sentence explain the light. The table mirrors `config/policy.yaml`'s matrix and is labeled as teaching only; the server still decides.
+- **Session taint, step by step.** Paste counsel's advice → the AI summarizes it (the summary inherits the mark) → export to the shared space → Blocked.
+- **Try the two readers live.** Example chips or your own text, checked against the Simulated consumer chatbot through `/api/evaluate` (the tour's session; nothing is logged or sent to the chatbot). It shows the fixed rules' reading next to the AI reader's when they differ (from the verdict's `model_note`), plus the quoted evidence.
+- **Test yourself.** Five cases from the suite (S-008, S-007, S-040, S-011, S-013), chosen because they surprise, each confirmed on 2026-10-28 in both rules-only and rules + Claude. Each answer explains why and offers "Try it in a chat".
+- **Motion.** Sections rise in as they scroll into view; the test numbers count up (and always land on the true values).
+
+No change to the light logic. Also replaced the colored left-stripe accents (the live result, the tour's "In one sentence" note, and the current row in the side panel's destination comparison) with bordered and tinted styles.
