@@ -536,7 +536,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .tour-count { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tour-bar { flex: 1; height: 4px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 .tour-bar span { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width 420ms var(--ease-out); }
-.tour-stage { flex: 1; }
+.tour-stage { flex: 1 0 auto; } /* grow to fill, never shrink under the nav; the page scrolls instead */
 .tour-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 44px; align-items: start; animation: reveal 360ms var(--ease-out); }
 .eyebrow { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); }
 .tour-text h2 { margin: 10px 0 16px; font-size: 34px; line-height: 1.15; }
@@ -1039,9 +1039,10 @@ html.theme-fade, html.theme-fade * { transition: background-color 240ms var(--ea
 /* Tour documents and verdicts, read like Harvey's document views (D-034). */
 .doc { margin: 0; border: 0; background: none; border-radius: 0; overflow: visible; }
 .doc-caption { font-size: 13px; color: var(--muted); margin: 0 0 8px 2px; }
-.doc-sheet { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px 4px; max-height: 340px; overflow: hidden; }
-.doc-sheet::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 56px; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--surface)); border-radius: 0 0 8px 8px; }
+.doc-sheet { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px 4px; max-height: 340px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
+.doc-sheet.at-end { -webkit-mask-image: none; mask-image: none; }
 .doc-fields { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0 0 12px; font-size: 13px; }
 .doc-field { display: contents; }
 .doc-field dt { color: var(--faint); }
@@ -1342,9 +1343,9 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 /* How it works: a reading column with an "On this page" rail (D-046) */
 .learn .faq { max-width: 720px; }
 .doc-layout { display: grid; grid-template-columns: minmax(0, 720px) 180px; gap: 64px; align-items: start; }
-.doc { font-size: 15px; line-height: 1.7; color: var(--text); }
-.doc p { margin: 0 0 14px; }
-.doc em { font-style: italic; }
+.learn .doc { font-size: 15px; line-height: 1.7; color: var(--text); }
+.learn .doc p { margin: 0 0 14px; }
+.learn .doc em { font-style: italic; }
 .doc-lede { font-family: var(--serif); font-size: 24px; line-height: 1.4; letter-spacing: -0.01em; margin: 6px 0 10px !important; }
 .doc-sub { color: var(--muted); }
 
@@ -1352,10 +1353,10 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .doc-lights > div { background: var(--surface); padding: 16px 18px; }
 .doc-lights p { margin: 10px 0 0 !important; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
 
-.doc section { padding-top: 48px; scroll-margin-top: 16px; }
+.learn .doc section { padding-top: 48px; scroll-margin-top: 16px; }
 .doc-num { display: block; font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 0.04em; margin-bottom: 6px; }
-.doc h2 { font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1.2; letter-spacing: -0.015em; margin: 0 0 14px; }
-.doc h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.learn .doc h2 { font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1.2; letter-spacing: -0.015em; margin: 0 0 14px; }
+.learn .doc h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
 .doc-h3 { margin-top: 32px !important; }
 
 .doc-quote { margin: 18px 0; padding: 4px 0 4px 20px; border-left: 2px solid var(--text); font-family: var(--serif); font-size: 18px; line-height: 1.55; color: var(--text); }
@@ -1408,8 +1409,8 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .try-tag { display: inline-block; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
 
 /* Scroll reveal: rise and fade, once. */
-.doc > .reveal { opacity: 0; transform: translateY(14px); transition: opacity 520ms var(--ease-out), transform 520ms var(--ease-out); }
-.doc > .reveal.in { opacity: 1; transform: none; }
+.learn .doc > .reveal { opacity: 0; transform: translateY(14px); transition: opacity 520ms var(--ease-out), transform 520ms var(--ease-out); }
+.learn .doc > .reveal.in { opacity: 1; transform: none; }
 
 /* Decision table you can play with */
 .mx { margin: 14px 0 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
@@ -1547,7 +1548,7 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .doc-stats b { font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {
-  .doc > .reveal { opacity: 1; transform: none; transition: none; }
+  .learn .doc > .reveal { opacity: 1; transform: none; transition: none; }
   .td-stage > * { transition: none; filter: none; }
   .quiz-choice.wrong { animation: none; }
 }

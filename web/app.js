@@ -1875,12 +1875,16 @@ function docCard(text, { title = "The message", flagged = null } = {}) {
   if (!fields.length && !tags.length) pos = 0;
   const body = text.slice(pos).replace(/^\s+/, "");
   const bodyStart = text.length - body.length;
-  return el("figure", { class: "doc" },
-    el("figcaption", { class: "doc-caption" }, title),
-    el("div", { class: "doc-sheet" },
-      fields.length ? el("dl", { class: "doc-fields" }, fields) : null,
-      tags.length ? el("div", { class: "doc-tags" }, tags) : null,
-      el("div", { class: "doc-body" }, part(bodyStart, text.length))));
+  const sheet = el("div", { class: "doc-sheet", tabindex: "0", "aria-label": title },
+    fields.length ? el("dl", { class: "doc-fields" }, fields) : null,
+    tags.length ? el("div", { class: "doc-tags" }, tags) : null,
+    el("div", { class: "doc-body" }, part(bodyStart, text.length)));
+  // Long messages scroll inside the sheet; the bottom fade shows only while there's more to read.
+  const atEnd = () => sheet.classList.toggle("at-end", sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 4);
+  sheet.addEventListener("scroll", atEnd, { passive: true });
+  requestAnimationFrame(atEnd);
+  setTimeout(atEnd, 400); // after the step's entrance animation settles
+  return el("figure", { class: "doc" }, el("figcaption", { class: "doc-caption" }, title), sheet);
 }
 
 /** What the gate did, in one quiet line and one sentence. */
