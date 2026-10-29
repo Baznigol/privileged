@@ -11,20 +11,23 @@ A recorded walkthrough for an in-house legal interview. Built for a two-minute s
 - [ ] The app opens as **Tom Becker** (Account Executive, an employee). If you're signed in as someone else, bottom left → **Sign out**.
 - [ ] If an Anthropic key is set, the chip above the name reads "Rules + Claude"; otherwise "Rules only". Either works; say which in the open.
 - [ ] Have the email ready to paste: on an empty chat, the **Try an example** link under the composer → **Counsel's advice email** fills it in.
+- [ ] Have the beat 3 request on the clipboard, so you paste it rather than type it: *Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.*
 
 ## Timing
 
-Five beats in about 1:55, measured in the app on 2026-10-26 with Claude on. Waiting adds up to about 15 s: a Block takes about 3 s, and a send with a reply about 6 s. Talk through the wait; don't fill it with silence. If the slot shrinks, cut beat 4 first, then beat 5.
+Five beats in about 2:00, re-timed on 2026-10-28 with Claude on. Waiting adds up to about 20 s: a Block or a Review needed takes about 3 s, an export about 3 s, and each send with a reply 5 to 6 s (there are two). Talk through the wait; don't fill it with silence. If the slot shrinks, cut beat 4 first, then beat 5.
 
 | Beat | Time | Running |
 |---|---|---|
 | Open | 10 s | 0:10 |
-| 1. The risk | 25 s | 0:35 |
-| 2. The fix | 20 s | 0:55 |
-| 3. Derived content | 25 s | 1:20 |
-| 4. Only counsel confirms | 15 s | 1:35 |
-| 5. The record | 10 s | 1:45 |
-| Close | 10 s | 1:55 |
+| 1. The risk | 20 s | 0:30 |
+| 2. The fix | 20 s | 0:50 |
+| 3. Derived content | 35 s | 1:25 |
+| 4. Only counsel confirms | 15 s | 1:40 |
+| 5. The record | 10 s | 1:50 |
+| Close | 10 s | 2:00 |
+
+Beat 1 is 5 s shorter than before: say the line while the side panel is open rather than after it.
 
 ## Open (10 s)
 
@@ -32,7 +35,7 @@ Five beats in about 1:55, measured in the app on 2026-10-26 with Claude on. Wait
 
 Screen: the empty chat, "How can I help, Tom?"
 
-## 1. The risk: counsel's advice into a consumer chatbot (25 s)
+## 1. The risk: counsel's advice into a consumer chatbot (20 s)
 
 1. Destination picker: **Simulated consumer chatbot**.
 2. Paste the counsel's-advice email. The light in the composer turns **Blocked** as you type.
@@ -48,13 +51,18 @@ Screen: the empty chat, "How can I help, Tom?"
 
 > "Same words, different destination. Enterprise terms plus documented counsel direction make it protected. It doesn't just say no; it gives the safe way to do the work."
 
-## 3. The derived-content trap: session taint (25 s)
+## 3. The derived-content trap: session taint (35 s)
 
-1. On the AI's reply, click **Export** → **Team shared space**.
-2. **Blocked**: the reply was derived from privileged material, and the space is open to the whole company.
-3. Point at the sidebar: the chat shows as **Kestrel renewal** with *Counsel's advice · date* beneath; the real title is hidden because the chat holds privileged material.
+1. Paste the request and send it: *Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.* It's **Clear** (still the counsel workspace), and the AI drafts the note (about 5 s).
+2. Point at the note: it doesn't mention a lawyer, legal advice or privilege. On its own it reads like ordinary business email.
+3. On that reply, click **Export** → **Team shared space**.
+4. **Blocked**, citing **TT-01**: the note was derived from counsel's advice in this chat, and the space is open to the whole company.
 
-> "This is the part most tools miss. The AI's summary of counsel's advice inherits the privilege. Once a chat is privileged, everything that comes out of it is treated that way until a lawyer releases it."
+> "This is the part most tools miss. The note doesn't mention a lawyer, so a keyword filter would let it through, and pasted into a fresh chat it's clear. But it was written from counsel's advice, so it carries that advice's protection. Once a chat is privileged, everything that comes out of it is treated that way until a lawyer releases it."
+
+Why a drafted note and not a summary: a summary of the email names the lawyer, so it would be blocked on its own words and the card wouldn't cite TT-01. The note isolates the taint point. Checked 2026-10-28: Blocked with TT-01 in 3 of 3 runs with Claude and in rules-only mode; the same note in a clean chat is Clear.
+
+If you have a spare second, point at the sidebar: the chat shows as **Kestrel renewal** with *Counsel's advice · date* beneath; the real title is hidden because the chat holds privileged material.
 
 ## 4. The judgment call: only counsel confirms (15 s)
 
@@ -80,6 +88,7 @@ In a longer slot, finish it: **Ask a lawyer** → Dana Ruiz → **Send to the la
 - **The light stays gray:** the live check runs as you type; click into the text box and type a space.
 - **"Ask a lawyer" doesn't appear:** you're signed in as an attorney. Bottom left → **Sign out** (back to Tom Becker).
 - **Export menu is empty:** export from the AI's reply, not your own message.
+- **Beat 3's export cites AC-01 instead of TT-01:** the AI's note named the lawyer. Still Blocked; say "it names counsel, so it's blocked on its own words too" and move on.
 - **Ollama isn't running:** the "Send it to … on this device" option just won't show. Nothing else changes.
 
 ## If the internet goes down
@@ -103,7 +112,7 @@ So don't push through. Switch to offline mode, which takes about ten seconds:
 
 3. Reload the page. The chip at the bottom left reads **Rules only**.
 
-In offline mode all five beats give the same lights as the script, instantly, because the rules alone decide them (checked 2026-10-28). The only visible difference is the reply in beat 2, which reads "(Simulated reply: no API key is configured, so nothing left this machine.)…" Say so in one line, and turn it into a point:
+In offline mode all five beats give the same lights as the script, instantly, because the rules alone decide them (checked 2026-10-28, including the new beat 3, which still cites TT-01). The only visible difference is the AI's replies in beats 2 and 3, which read "(Simulated reply: no API key is configured, so nothing left this machine.)…" Say so in one line, and turn it into a point:
 
 > "I'm offline, so the check runs on fixed rules alone, with nothing leaving this laptop. That matters, because sending a message to a checker is itself a disclosure."
 

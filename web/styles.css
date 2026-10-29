@@ -414,15 +414,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .gate-panel.leaving { animation: card-out 180ms cubic-bezier(0.4, 0, 1, 1) forwards; pointer-events: none; }
 /* Contents settle in one after another, without blur (blur is what made it look choppy). */
 .gate-panel > * { animation: rise 380ms var(--ease-out) both; animation-delay: calc(60ms + var(--i, 0) * 45ms); }
-.gate-panel, .notice.red { border-color: rgba(239, 68, 68, 0.26); background: linear-gradient(180deg, rgba(239, 68, 68, 0.075), rgba(239, 68, 68, 0) 140px), var(--surface); }
-.notice.yellow { border-color: rgba(234, 179, 8, 0.24); background: linear-gradient(180deg, rgba(234, 179, 8, 0.06), rgba(234, 179, 8, 0) 120px), var(--surface); }
-.notice.green { border-color: rgba(34, 197, 94, 0.22); background: linear-gradient(180deg, rgba(34, 197, 94, 0.05), rgba(34, 197, 94, 0) 120px), var(--surface); }
+/* Notice cards stay unshaded: the status pill and the icon's glyph carry the color. */
 .notice { margin: 0; box-shadow: none; }
 .ga-head { display: flex; align-items: center; gap: 12px; }
 .ga-icon { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex-shrink: 0; border: 1px solid var(--border); background: var(--bg); color: var(--muted); }
-.ga-icon.red { color: var(--red); border-color: rgba(239, 68, 68, 0.3); background: var(--red-bg); }
-.ga-icon.yellow { color: var(--yellow); border-color: rgba(234, 179, 8, 0.3); background: var(--yellow-bg); }
-.ga-icon.green { color: var(--green); border-color: rgba(34, 197, 94, 0.3); background: var(--green-bg); }
+.ga-icon.red { color: var(--red); }
+.ga-icon.yellow { color: var(--yellow); }
+.ga-icon.green { color: var(--green); }
 .ga-icon svg { width: 17px; height: 17px; }
 .ga-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ga-title b { font-weight: 600; font-size: 14.5px; }
