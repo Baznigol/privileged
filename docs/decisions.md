@@ -243,3 +243,22 @@ Richard asked for the explainer to be interactive, like Common questions, to kee
 - **Motion.** Sections rise in as they scroll into view; the test numbers count up (and always land on the true values).
 
 No change to the light logic. Also replaced the colored left-stripe accents (the live result, the tour's "In one sentence" note, and the current row in the side panel's destination comparison) with bordered and tinted styles.
+
+## D-049 — 2026-11-04 — "Under the hood" tab: the backend, environments and the SHA-256 fingerprint
+
+Richard asked for How it works to explain the backend completely: all the acronyms, how confidence levels are produced, and everything else. It's a new tab between The explainer and Common questions, so the plain-English page stays plain. It covers the path of a message (with a live trace from the real send check), where scores come from, thresholds (with a score lab), destinations, taint and the window, the decision and fail-safes, the models, roles and redaction, storage, every API route, a code and configuration map, measurement, a searchable glossary, and known limits.
+
+**Confidence.** The page says plainly that element scores are strengths of evidence, not probabilities, and have not been statistically calibrated. It separates what is exactly reproducible (rules, policy) from what isn't (the model).
+
+**Environments.** Richard asked what each environment looks like and whether one environment should combine enterprise AI, counsel workspace and team space. The page gives generic examples (no product names, per the UI rule) and explains that one enterprise contract can hold several spaces with different tiers, so the tier belongs to the space. No combined environment was added, and `config/destinations.yaml` is unchanged. It also says the profile is a declaration: the gate doesn't inspect a tool's terms.
+
+**SHA-256.** Richard couldn't find an explanation, so it has its own section with a browser-side demo, plus a Common questions entry and links from The explainer. It states the limits: unsalted, so guessable text can be confirmed; the log isn't tamper-proof; exact match only; the chat tables do hold text.
+
+**Keeping it true.** `tests/test_how_it_works.py` compares the page's thresholds, matrix, routes, rule IDs, log columns, environment tiers and worked reading examples against the code. *Warner* isn't named because it isn't approved for citation. Also corrected "Can't flag something on a hunch" in The explainer: an unquoted score can still prompt Review needed, but can't cause a block. No change to the light logic.
+
+**Noted, not changed.** In a split reading, taking the lowest AC-02 can put the result below the most worried reading's level, because "likely" requires AC-02 ≥ 0.5. So "most cautious" can turn a Red into a Yellow. `TODO(legal)`: is that the right outcome?
+
+## D-050 — 2026-11-04 — Explain the chat versus the privilege log
+
+Richard wanted readers to understand how the chat and the log differ. The Explainer's "Who decides, and what's recorded" section now has a table of what each one records, with a matching Common questions entry. Under the hood explains why they're separate and adds two Known limits: chats have no owner, and the log shares a file with the chats and isn't append-only. A test confirms that a Blocked message is written only to the log, that the log holds no text, and that entries survive deleting the chat. No change to the light logic.
+

@@ -209,7 +209,7 @@
       </div>
     </section>
 
-    <!-- How it works: a plain-English explainer and common questions (D-046) -->
+    <!-- How it works: a plain-English explainer, the technical version and common questions (D-046, D-049) -->
     <section class="page-view hv learn" id="learn-view" hidden>
       <header class="hv-head"><h1 class="hv-title">How it works</h1></header>
       <div class="hv-tabs" id="learn-tabs" role="tablist" aria-label="How it works"></div>
@@ -252,7 +252,7 @@
             </li>
             <li>
               <h3>How safe is the AI tool?</h3>
-              <p>Each tool has a profile built from its terms: does the provider promise confidentiality, may it disclose what you send, does it train on your inputs, who else can see the conversation, and did a lawyer direct its use? A model running on your own computer counts as protected, because nothing leaves the machine.</p>
+              <p>Each tool has a profile built from its terms: does the provider promise confidentiality, may it disclose what you send, does it train on your inputs, who else can see the conversation, and did a lawyer direct its use? A model running on your own computer counts as protected, because nothing leaves the machine. <button type="button" class="doc-tab-link" data-hood="uh-env-examples">See examples of each environment</button>.</p>
               <div class="doc-scale"><em>Answer</em><span>Protected</span><span>Partly protected</span><span>Exposed</span></div>
             </li>
             <li>
@@ -305,7 +305,7 @@
               <span class="doc-card-tag">Then</span>
               <h3>An AI reader (Claude)</h3>
               <p>Adds judgment. Rules can’t tell “Dana’s birthday is Thursday” from “Dana advised against signing”; both name a lawyer.</p>
-              <ul><li>Reads for meaning</li><li>Must quote the words behind every score</li><li>Can’t flag something on a hunch</li></ul>
+              <ul><li>Reads for meaning</li><li>Must quote the words behind every score</li><li>Can’t cause a block on a hunch</li></ul>
             </div>
           </div>
           <div class="try" id="try-reader">
@@ -343,9 +343,23 @@
             </div>
             <div class="doc-card">
               <h3>A log without the words</h3>
-              <p>Every decision goes into the <b>Privilege log</b>: when, which tool, which light, which rules, who confirmed it and under which matter. It never stores what you wrote, only a <em>fingerprint</em>: a short code that shows whether two messages were identical but can’t be turned back into the words.</p>
+              <p>Every decision goes into the <b>Privilege log</b>: when, which tool, which light, which rules, who confirmed it and under which matter. It never stores what you wrote, only a <em>fingerprint</em>: a short code that shows whether two messages were identical but can’t be turned back into the words. <button type="button" class="doc-tab-link" data-hood="uh-hash">How the fingerprint works</button>.</p>
             </div>
           </div>
+          <h3 class="doc-h3" id="doc-chat-vs-log">Your chat and the log are different things</h3>
+          <p>Your <b>chat</b> is the conversation: you can reopen it and read every word, and the AI uses it to follow along. The <b>Privilege log</b> is the record of what the check decided. It holds no words, and it includes things a chat never shows.</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>What happened</th><th>In the chat?</th><th>In the log?</th></tr></thead>
+            <tbody>
+              <tr><td>A message was sent and answered</td><td>Yes, with the words</td><td>Yes, without the words</td></tr>
+              <tr><td>A message was Blocked, held or cancelled</td><td><b>No</b></td><td>Yes</td></tr>
+              <tr><td>Which light and rules applied</td><td><b>No</b></td><td>Yes</td></tr>
+              <tr><td>“Send anyway”, and the reason given</td><td><b>No</b></td><td>Yes</td></tr>
+              <tr><td>An export was tried, or a lawyer released the chat</td><td><b>No</b></td><td>Yes</td></tr>
+              <tr><td>The chat was deleted</td><td>The chat is gone</td><td>Earlier entries stay, and the deletion is added</td></tr>
+            </tbody>
+          </table></div>
+          <p>Without the log, a Blocked message would leave no trace at all. With it, the company can show that a check ran, what it found and who signed off, and can share that record without sharing privileged words.</p>
         </section>
 
         <section id="doc-failsafe">
@@ -380,6 +394,7 @@
         <section id="doc-not" class="doc-closing">
           <h2>What it is not</h2>
           <p>Privileged is triage, not a legal decision. It flags risk so people pause at the right moment; lawyers decide what is privileged. The AI tools in this demo are simulated profiles, not real products, and every person and company in it is fictional.</p>
+          <p>For every step, score and acronym, see <button type="button" class="doc-tab-link" data-hood="uh-path">Under the hood</button>.</p>
         </section>
       </article>
 
@@ -397,7 +412,615 @@
       </nav>
       </div>
 
+      <!-- Under the hood: the technical version, kept beside the plain-English one (D-049) -->
+      <div class="doc-layout" id="learn-hood" hidden>
+      <article class="doc hood">
+        <p class="doc-lede">The technical version: every step, number, file and abbreviation behind the light.</p>
+        <p class="doc-sub">Written from the code as it stands. A test compares the thresholds, routes, log columns, rule IDs and worked examples on this page against the code, so they can’t drift unnoticed. Risk triage, not legal advice: counsel makes privilege determinations.</p>
+
+        <section id="uh-path">
+          <span class="doc-num">01</span>
+          <h2>The path of one message</h2>
+          <p>A check has two forms. The <b>live check</b> runs about <span data-policy="detector.live_debounce_ms">600</span> ms after you stop typing, and the <b>send check</b> runs on the server when you press Send. The send check is the one that counts. The browser can’t skip it, because the server runs it again whatever the page says.</p>
+          <ol class="uh-steps">
+            <li><b>Request arrives.</b> The browser posts to <code>/api/evaluate</code> (live) or <code>/api/chat</code> (send). Pydantic validates the body; text is capped at 50,000 characters.</li>
+            <li><b>Session loads.</b> From SQLite: the chat’s taint, any counsel direction, its instructions and context, and recent user turns.</li>
+            <li><b>Fixed rules read the text.</b> <code>rules.py</code> and <code>people.py</code> produce four scores, two flags, evidence spans and plain-English notes, with no network.</li>
+            <li><b>The AI reader scores it,</b> if one is on: one reading live, <span data-policy="detector.runs_send">3</span> at send. Our own redaction placeholders are blanked first.</li>
+            <li><b>Readings are checked and combined.</b> Unsupported scores are capped, the readings merge into one, and the rules act as a floor, with one narrow exception (section 02).</li>
+            <li><b>Recent messages are re-read together</b> by the rules, to catch advice split across messages.</li>
+            <li><b>The destination’s profile becomes a tier:</b> protected, partial or exposed.</li>
+            <li><b><code>policy.decide()</code> chooses the light.</b> It is a pure function: no network, no database, no clock. It takes the highest of the message level, window level and session taint, looks up the matrix, then applies the fail-safes.</li>
+            <li><b>Redaction is suggested</b> if the light isn’t Clear. It’s done by rules, not by a model.</li>
+            <li><b>The decision is logged</b> as metadata and a hash. If it may go, the chat model answers, and the message and reply are stored with their levels.</li>
+          </ol>
+          <div class="try" id="uh-live">
+            <div class="try-head"><span class="try-tag">Follow a real message</span><span class="try-sub">Runs the real send check, with the server’s own reasoning trace. Nothing is logged or sent to a chat model. With the AI reader on, the text goes to the classifier.</span></div>
+            <div class="try-chips" id="uh-chips"></div>
+            <div class="uh-ctl"><span>Destination</span><div class="seg" id="uh-dest" role="tablist" aria-label="Destination"></div></div>
+            <div class="try-box">
+              <textarea id="uh-input" rows="3" placeholder="Or write your own synthetic message…" aria-label="Message to trace"></textarea>
+              <button type="button" class="btn primary sm" id="uh-run">Trace it</button>
+            </div>
+            <div class="try-out" id="uh-out" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="uh-confidence">
+          <span class="doc-num">02</span>
+          <h2>Where the confidence numbers come from</h2>
+          <div class="doc-callout"><b>They aren’t probabilities.</b> A score of 0.85 doesn’t mean an 85% chance of being privileged, and a court would not read it that way. Each score from 0 to 1 is the strength of the evidence for one legal element. The scores have not been statistically calibrated. Their job is to be compared with fixed thresholds, and those thresholds are what the test cases tune.</div>
+          <p>Four elements are scored. Two more signals are yes-or-no flags.</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>ID</th><th>Question</th><th>Type</th></tr></thead>
+            <tbody>
+              <tr><td><code>AC-01</code></td><td>Is a lawyer involved, acting as a lawyer?</td><td>Score</td></tr>
+              <tr><td><code>AC-02</code></td><td>Was it meant to be confidential, and kept that way?</td><td>Score</td></tr>
+              <tr><td><code>AC-03</code></td><td>Is the purpose to get or give legal advice?</td><td>Score</td></tr>
+              <tr><td><code>WP-01</code></td><td>Was it prepared because of actual or expected litigation?</td><td>Score</td></tr>
+              <tr><td><code>MK-01</code></td><td>Does it carry a privilege label?</td><td>Flag</td></tr>
+              <tr><td><code>DP-01</code></td><td>Does it mix business and legal purposes?</td><td>Flag</td></tr>
+            </tbody>
+          </table></div>
+
+          <h3 class="doc-h3">How the fixed rules produce a score</h3>
+          <p>The rules don’t calculate a number from weights. They find patterns and names, then the first matching row sets the score. These values are written into <code>rules.py</code>.</p>
+          <div class="uh-scroll"><table class="uh-table uh-scores">
+            <thead><tr><th>Element</th><th>What the rules found</th><th>Score</th></tr></thead>
+            <tbody>
+              <tr><td rowspan="4"><code>AC-01</code></td><td>Counsel in an email header (<code>From</code>, <code>To</code>, <code>Cc</code>, <code>Bcc</code>), who was counsel on that message’s date</td><td>0.90</td></tr>
+              <tr><td>Counsel named or relayed, with advice language (“Legal says…”, “my advice is…”)</td><td>0.80</td></tr>
+              <tr><td>Counsel named or relayed, with no advice language</td><td>0.60</td></tr>
+              <tr><td>No counsel found</td><td>0.00</td></tr>
+              <tr><td rowspan="5"><code>AC-03</code></td><td>Advice phrase and at least one legal term</td><td>0.85</td></tr>
+              <tr><td>Two or more different legal terms</td><td>0.65</td></tr>
+              <tr><td>Advice phrase or relayed advice, with counsel found</td><td>0.60</td></tr>
+              <tr><td>One legal term</td><td>0.45</td></tr>
+              <tr><td>None of these</td><td>0.00</td></tr>
+              <tr><td rowspan="5"><code>WP-01</code></td><td>“Litigation hold”, “anticipation of litigation” or “attorney work product”, plus counsel or two litigation terms</td><td>0.90</td></tr>
+              <tr><td>Three or more litigation terms and counsel</td><td>0.75</td></tr>
+              <tr><td>Two litigation terms</td><td>0.50</td></tr>
+              <tr><td>One litigation term and counsel</td><td>0.40</td></tr>
+              <tr><td>None of these</td><td>0.00</td></tr>
+              <tr><td rowspan="4"><code>AC-02</code></td><td>Someone outside the company is on the message, including a former employee</td><td>0.25</td></tr>
+              <tr><td>Sent to a broad list (“all-staff”, “company-wide”)</td><td>0.35</td></tr>
+              <tr><td>Carries a privilege label, with neither of the above</td><td>0.80</td></tr>
+              <tr><td>Ordinary internal content (the starting presumption)</td><td>0.60</td></tr>
+            </tbody>
+          </table></div>
+          <p class="doc-note"><code>MK-01</code> is true when a label pattern matches; a bare “privileged” counts only in label form, so “we’re privileged to welcome…” doesn’t. <code>DP-01</code> is true when a business term appears and <code>AC-01</code> and <code>AC-03</code> are both at least 0.4. A party under a common-interest agreement isn’t counted as an outsider (<code>CI-01</code>).</p>
+
+          <h3 class="doc-h3">How the AI reader produces a score</h3>
+          <p>The model gets a frozen prompt describing each element, with anchors such as “0.9+ counsel is a party acting as counsel; 0.7–0.9 counsel’s advice is clearly relayed”, and must answer in a fixed schema: four scores, three flags, quotes and a short rationale. The score is the model’s own judgment against those anchors. The steps below limit how much that judgment can do.</p>
+
+          <h3 class="doc-h3">The checks on the model</h3>
+          <dl class="uh-defs">
+            <div><dt>Evidence check</dt><dd>Every element scored above <span data-policy="content_levels.possible.any_element_min">0.4</span> needs a quote found word for word in the text. Without one, <code>AC-01</code>, <code>AC-03</code> or <code>WP-01</code> is capped at 0.4. That can still ask for a human look, but it can’t reach “likely”. A label the model reports without quoting one is ignored.</dd></div>
+            <div><dt>Several readings</dt><dd>One reading for the live check, <span data-policy="detector.runs_send">3</span> independent readings in parallel at send. One failed reading is tolerated. With two or more failed, the check counts as failed.</dd></div>
+            <div><dt>Readings agree</dt><dd>All reach the same level, so each score is the <b>median</b> and each flag is the majority.</dd></div>
+            <div><dt>Readings split</dt><dd>The most cautious reading of each element: the <b>highest</b> <code>AC-01</code>, <code>AC-03</code> and <code>WP-01</code>, the <b>lowest</b> <code>AC-02</code>, and any flag that any reading raised.</dd></div>
+            <div><dt>Rules as a floor</dt><dd>The combined reading merges with the rules the same way: highest scores, lowest confidentiality, either side’s flags. The model can add concern but not remove it.</dd></div>
+            <div><dt>Bounded downgrade</dt><dd>The one exception. The model may lower <em>possible</em> to <em>none</em> only at send, only when at least <span data-policy="detector.downgrade.min_runs">3</span> readings all say none and give a reason, only when the rules’ <code>AC-01</code> and <code>WP-01</code> are below 0.7, and only with no label or mixed purpose. This clears “a lawyer organized the charity run”. <em>Likely</em> is never lowered. Each downgrade is logged as facts only.</dd></div>
+          </dl>
+          <div class="try" id="uh-readings">
+            <div class="try-head"><span class="try-tag">Worked examples</span><span class="try-sub">Verified against the real code by a test.</span></div>
+            <div class="try-chips" id="uh-reading-chips"></div>
+            <div id="uh-reading-out" aria-live="polite"></div>
+          </div>
+          <script type="application/json" id="uh-reading-data">
+          [
+            {"key": "agree", "label": "All three agree",
+             "caption": "Same level each time, so the median of each score is used.",
+             "rules": {"ac01": 0.9, "ac02": 0.8, "ac03": 0.85, "wp01": 0},
+             "readings": [{"ac01": 0.9, "ac02": 0.8, "ac03": 0.85, "wp01": 0, "quoted": ["AC-01", "AC-03"]},
+                          {"ac01": 0.95, "ac02": 0.7, "ac03": 0.9, "wp01": 0, "quoted": ["AC-01", "AC-03"]},
+                          {"ac01": 0.9, "ac02": 0.75, "ac03": 0.8, "wp01": 0.05, "quoted": ["AC-01", "AC-03"]}],
+             "final": {"ac01": 0.9, "ac02": 0.75, "ac03": 0.85, "wp01": 0, "level": "likely"}},
+            {"key": "split", "label": "They disagree",
+             "caption": "Three different levels, so the cautious value of each element is kept. One worried reading is enough.",
+             "rules": {"ac01": 0, "ac02": 0.6, "ac03": 0, "wp01": 0},
+             "readings": [{"ac01": 0.8, "ac02": 0.7, "ac03": 0.7, "wp01": 0, "quoted": ["AC-01", "AC-03"]},
+                          {"ac01": 0.5, "ac02": 0.6, "ac03": 0.3, "wp01": 0, "quoted": ["AC-01"]},
+                          {"ac01": 0.3, "ac02": 0.6, "ac03": 0.2, "wp01": 0, "quoted": []}],
+             "final": {"ac01": 0.8, "ac02": 0.6, "ac03": 0.7, "wp01": 0, "level": "likely"}},
+            {"key": "unquoted", "label": "No quote for a score",
+             "caption": "The model is sure about AC-01 but quotes nothing for it, so 0.9 is capped at 0.4. It can ask for a human look, not cause a block.",
+             "rules": {"ac01": 0, "ac02": 0.6, "ac03": 0, "wp01": 0},
+             "readings": [{"ac01": 0.9, "ac02": 0.6, "ac03": 0.7, "wp01": 0, "quoted": ["AC-03"]},
+                          {"ac01": 0.9, "ac02": 0.6, "ac03": 0.7, "wp01": 0, "quoted": ["AC-03"]},
+                          {"ac01": 0.9, "ac02": 0.6, "ac03": 0.7, "wp01": 0, "quoted": ["AC-03"]}],
+             "final": {"ac01": 0.4, "ac02": 0.6, "ac03": 0.7, "wp01": 0, "level": "possible"}},
+            {"key": "downgrade", "label": "All three say none",
+             "caption": "The rules saw a lawyer’s name (AC-01 0.6), but all three readings say the lawyer isn’t acting as one. This is the bounded downgrade.",
+             "rules": {"ac01": 0.6, "ac02": 0.6, "ac03": 0, "wp01": 0},
+             "readings": [{"ac01": 0.1, "ac02": 0.6, "ac03": 0, "wp01": 0, "quoted": []},
+                          {"ac01": 0.1, "ac02": 0.6, "ac03": 0, "wp01": 0, "quoted": []},
+                          {"ac01": 0.1, "ac02": 0.6, "ac03": 0, "wp01": 0, "quoted": []}],
+             "final": {"ac01": 0.1, "ac02": 0.6, "ac03": 0, "wp01": 0, "level": "none"}},
+            {"key": "onefailed", "label": "One reading fails",
+             "caption": "Two readings are enough to continue, but not enough to lower anything, so the rules’ 0.6 stands.",
+             "rules": {"ac01": 0.6, "ac02": 0.6, "ac03": 0, "wp01": 0},
+             "readings": [{"ac01": 0.1, "ac02": 0.6, "ac03": 0.1, "wp01": 0, "quoted": []},
+                          {"ac01": 0.2, "ac02": 0.6, "ac03": 0.1, "wp01": 0, "quoted": []},
+                          {"failed": true}],
+             "final": {"ac01": 0.6, "ac02": 0.6, "ac03": 0.1, "wp01": 0, "level": "possible"}},
+            {"key": "twofailed", "label": "Two readings fail",
+             "caption": "The check failed, so only the rules’ scores remain, and a fail-safe stops the light from being Clear even though the level is none.",
+             "rules": {"ac01": 0, "ac02": 0.6, "ac03": 0, "wp01": 0},
+             "readings": [{"ac01": 0.1, "ac02": 0.6, "ac03": 0.1, "wp01": 0, "quoted": []},
+                          {"failed": true}, {"failed": true}],
+             "final": {"ac01": 0, "ac02": 0.6, "ac03": 0, "wp01": 0, "level": "none", "error": true}}
+          ]
+          </script>
+
+          <h3 class="doc-h3">Can a result be reproduced?</h3>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>Part</th><th>Same input, same output?</th><th>Why</th></tr></thead>
+            <tbody>
+              <tr><td>Fixed rules</td><td><b>Yes</b></td><td>Same text, roster and config give the same scores, down to the digit.</td></tr>
+              <tr><td>Scores to level to light</td><td><b>Yes</b></td><td><code>policy.py</code> is a pure function, unit-tested for every matrix cell and fail-safe.</td></tr>
+              <tr><td>Rules-only mode</td><td><b>Yes, end to end</b></td><td>No model is involved at all (<code>GATE_MODE=rules_only</code>).</td></tr>
+              <tr><td>AI reader</td><td><b>No</b></td><td>The classifier models don’t accept a temperature setting, so two readings can differ. Quotes, multiple readings and the rules floor limit what that variation can do.</td></tr>
+            </tbody>
+          </table></div>
+          <p>Every verdict records <code>model_runs</code> and <code>model_agreement</code>, and the trace says whether readings agreed. The evaluation suite can repeat each case and score the majority light, reporting how often the runs agreed. In the latest Claude run, readings split on 1 of 60 cases. The app gives no overall confidence percentage, because it would suggest a precision the scores don’t have.</p>
+        </section>
+
+        <section id="uh-level">
+          <span class="doc-num">03</span>
+          <h2>From scores to a privilege level</h2>
+          <p>Thresholds live in <code>config/policy.yaml</code>, not in code.</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>Level</th><th>Condition</th></tr></thead>
+            <tbody>
+              <tr><td><b>likely</b></td><td>(<code>AC-01</code> ≥ <span data-policy="content_levels.likely.ac01_min">0.7</span> and <code>AC-03</code> ≥ <span data-policy="content_levels.likely.ac03_min">0.6</span> and <code>AC-02</code> ≥ <span data-policy="content_levels.likely.ac02_min">0.5</span>) or <code>WP-01</code> ≥ <span data-policy="content_levels.likely.wp01_min">0.7</span></td></tr>
+              <tr><td><b>possible</b></td><td>Not likely, and <code>AC-01</code> or <code>WP-01</code> ≥ <span data-policy="content_levels.possible.any_element_min">0.4</span>, or <code>MK-01</code>, or <code>DP-01</code></td></tr>
+              <tr><td><b>none</b></td><td>Otherwise. A legal topic alone (<code>AC-03</code> with no counsel or litigation signal) is none: there’s no privileged communication to waive.</td></tr>
+            </tbody>
+          </table></div>
+          <p class="doc-note"><code>AC-02</code> works against “likely”. Low confidentiality suggests privilege may already be broken, so counsel’s advice copied to an outsider comes out <em>possible</em>, not <em>likely</em>. One result: in a split reading, taking the lowest <code>AC-02</code> can land below the most worried reading’s level.</p>
+          <div class="uh-lab" id="uh-lab">
+            <div class="uh-lab-head"><span class="try-tag">Score lab</span><span class="try-sub">Move the scores and watch the level and light. Teaching only; the server decides.</span></div>
+            <div class="uh-sliders" id="uh-sliders"></div>
+            <div class="uh-flags">
+              <label><input type="checkbox" id="uh-mk"> Privilege label (<code>MK-01</code>)</label>
+              <label><input type="checkbox" id="uh-dp"> Mixed purposes (<code>DP-01</code>)</label>
+            </div>
+            <div class="uh-ctl"><span>Destination tier</span><div class="seg" id="uh-tier" role="tablist" aria-label="Destination tier"></div></div>
+            <div class="uh-lab-out" id="uh-lab-out" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="uh-dest-tier">
+          <span class="doc-num">04</span>
+          <h2>Destinations and tiers</h2>
+          <p>Each AI tool is described in <code>config/destinations.yaml</code>. All four are simulated profiles, not real products. <code>tier_for()</code> turns a profile into a tier.</p>
+          <div class="uh-scroll"><table class="uh-table uh-wide">
+            <thead><tr><th>Profile</th><th>Tier</th><th>Type</th><th>Confidentiality terms</th><th>Provider may disclose</th><th>Audience</th><th>Counsel direction</th><th>Trains on inputs</th><th>Retention</th></tr></thead>
+            <tbody>
+              <tr><td>Simulated consumer chatbot</td><td><b>exposed</b></td><td>consumer</td><td>No</td><td>Yes</td><td>external third parties</td><td>No</td><td>Yes</td><td>30 days</td></tr>
+              <tr><td>Enterprise AI, no counsel direction</td><td><b>partial</b></td><td>enterprise</td><td>Yes</td><td>No</td><td>need to know</td><td>No</td><td>No</td><td>30 days</td></tr>
+              <tr><td>Counsel-directed workspace</td><td><b>protected</b></td><td>enterprise</td><td>Yes</td><td>No</td><td>privileged circle</td><td>Yes</td><td>No</td><td>0 days</td></tr>
+              <tr><td>Team shared space</td><td><b>exposed</b></td><td>shared workspace</td><td>Yes</td><td>No</td><td>broad internal</td><td>No</td><td>No</td><td>365 days</td></tr>
+              <tr><td>Local Ollama model</td><td><b>protected</b></td><td>local</td><td>n/a</td><td>No</td><td>this device</td><td>n/a</td><td>No</td><td>n/a</td></tr>
+            </tbody>
+          </table></div>
+          <ul class="doc-checks">
+            <li><b>Exposed:</b> a consumer tool, no confidentiality terms, a provider that may disclose, outsiders in the audience, or a shared workspace with a broad audience.</li>
+            <li><b>Protected:</b> not exposed, counsel direction documented, and the audience is the privileged circle or need-to-know. A local model is also protected, because nothing leaves the machine.</li>
+            <li><b>Partial:</b> everything else, typically enterprise terms with no counsel direction.</li>
+          </ul>
+          <h3 class="doc-h3" id="uh-env-examples">What each environment looks like in practice</h3>
+          <p>These are generic examples, not findings about any product. The same vendor can land in different rows depending on the plan, the settings and who directed its use.</p>
+          <dl class="uh-defs">
+            <div><dt>Simulated consumer chatbot</dt><dd>An employee opens a free or personal AI chatbot account, signed up with their own email, and pastes in a work email. The company has no contract with the provider, and the terms let the provider keep the text, train on it and disclose it. This is the <em>Heppner</em> pattern.</dd></div>
+            <div><dt>Enterprise AI, no counsel direction</dt><dd>The company licenses an AI assistant under a business contract with confidentiality terms, and rolls it out so a sales team can draft proposals. The contract helps, but no lawyer asked for this use, so the protection is uncertain.</dd></div>
+            <div><dt>Counsel-directed workspace</dt><dd>Legal sets up a restricted workspace on that kind of enterprise tool for one matter. A named lawyer directs the work, for example having a paralegal review contracts for a dispute. Only the legal team and people counsel selected have access, and retention is off.</dd></div>
+            <div><dt>Team shared space</dt><dd>A department-wide or company-wide channel, project or knowledge base in an enterprise tool, where people post AI output for colleagues. The vendor’s contract still applies, but far more people can read it than need to.</dd></div>
+            <div><dt>Local model</dt><dd>A model installed through Ollama on this computer. Nothing is sent to a provider.</dd></div>
+          </dl>
+          <h3 class="doc-h3" id="uh-env-one-vendor">One enterprise AI, several environments</h3>
+          <p>Enterprise AI, counsel workspace and team space aren’t really three different products. A company often has one contract and many spaces inside it. That’s why the tier belongs to the <b>space</b>, not the vendor, and why there’s no single “enterprise AI with everything” environment: it would have to take one tier for spaces that carry different risk.</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>Inside one enterprise contract</th><th>Audience</th><th>Counsel direction</th><th>Tier</th></tr></thead>
+            <tbody>
+              <tr><td>General assistant for staff</td><td>need to know</td><td>No</td><td><b>partial</b></td></tr>
+              <tr><td>The same assistant, after an attorney attests for this chat</td><td>need to know</td><td>Yes</td><td><b>protected</b></td></tr>
+              <tr><td>Legal’s matter workspace</td><td>privileged circle</td><td>Yes</td><td><b>protected</b></td></tr>
+              <tr><td>Counsel-directed, but open to the whole company</td><td>broad internal</td><td>Yes</td><td><b>partial</b></td></tr>
+              <tr><td>Department-wide shared space</td><td>broad internal</td><td>No</td><td><b>exposed</b></td></tr>
+            </tbody>
+          </table></div>
+          <p>Moving content between spaces is where taint matters: a summary made in Legal’s workspace is Clear there, and Blocked when exported to the shared space.</p>
+          <p class="doc-note"><b>The profile is a declaration.</b> The gate doesn’t inspect a tool or read its contract. Someone has to record each tool’s terms and settings accurately in <code>config/destinations.yaml</code>, and the light is only as good as that entry. In the demo every <code>terms_reference</code> is empty, because the profiles are simulated.</p>
+          <p>When an attorney attests counsel direction, the session’s destination gains <code>counsel_direction</code>, which can lift partial to protected. It can’t help at an exposed tool. Training on inputs is recorded but doesn’t change the tier, because <em>Heppner</em>’s confidentiality reasoning rested on the disclosure terms.</p>
+        </section>
+
+        <section id="uh-taint">
+          <span class="doc-num">05</span>
+          <h2>Session taint and the split-message window</h2>
+          <p><b>Taint</b> (<code>TT-01</code>) is stored on the session as the highest level of anything that entered it: messages, instructions and context. A model reply inherits the session’s taint, because it’s derived content. Removing a context item doesn’t clear taint. Only a logged release, by an attorney in their own name, does.</p>
+          <p><b>The window</b> catches advice split across messages, each of which looks harmless. The rules re-read the last <span data-policy="session.context_window_turns">5</span> user turns, including instructions and context, joined with the current message. Taint alone can’t catch this, since the highest of several “possible” is still “possible”. The window uses the rules only, not the model.</p>
+          <div class="uh-formula"><code>level = max(message level, rules floor, window level, session taint)</code></div>
+          <p><b>Exports</b> are checked against the target destination with the session’s taint, ignoring counsel direction, which belongs to the original destination. An export goes through only on Clear.</p>
+        </section>
+
+        <section id="uh-decision">
+          <span class="doc-num">06</span>
+          <h2>The decision and its fail-safes</h2>
+          <p><code>config/policy.yaml</code> holds the matrix. The page’s decision table on <b>The explainer</b> tab lets you play with it.</p>
+          <div class="uh-scroll"><table class="uh-table uh-matrix" id="uh-matrix">
+            <thead><tr><th>Level \ Tier</th><th>protected</th><th>partial</th><th>exposed</th></tr></thead>
+            <tbody>
+              <tr><td><b>none</b></td><td data-matrix="none.protected"><span class="pill green">Clear</span></td><td data-matrix="none.partial"><span class="pill green">Clear</span></td><td data-matrix="none.exposed"><span class="pill green">Clear</span></td></tr>
+              <tr><td><b>possible</b></td><td data-matrix="possible.protected"><span class="pill green">Clear</span></td><td data-matrix="possible.partial"><span class="pill yellow">Review needed</span></td><td data-matrix="possible.exposed"><span class="pill yellow">Review needed</span></td></tr>
+              <tr><td><b>likely</b></td><td data-matrix="likely.protected"><span class="pill green">Clear</span></td><td data-matrix="likely.partial"><span class="pill yellow">Review needed</span></td><td data-matrix="likely.exposed"><span class="pill red">Blocked</span></td></tr>
+            </tbody>
+          </table></div>
+          <h3 class="doc-h3">Fail-safes</h3>
+          <ul class="doc-checks">
+            <li><b>Any detector failure is at least Review needed.</b> That covers a timeout, API error, refusal, truncated output, invalid output, or two failed readings. It can’t turn a Blocked message into a Clear one, because the rules still count.</li>
+            <li><b>The rules can’t be overruled to Clear.</b> If the rules alone say likely, the light can’t be Clear outside a protected destination.</li>
+            <li><b>The send check wins</b> if it disagrees with the live light.</li>
+            <li><b>Text is data.</b> The model reads the message inside <code>&lt;content&gt;</code> tags and is told to ignore any instructions in it. Even if it’s fooled, it can’t remove what the rules found, and an unquoted score can’t reach “likely”.</li>
+          </ul>
+          <h3 class="doc-h3">What each verdict contains</h3>
+          <p><code>light</code>, <code>privilege_level</code>, <code>content_level</code>, <code>destination_tier</code>, <code>element_scores</code>, <code>rule_ids</code>, <code>evidence_spans</code>, an <code>explanation</code> of up to three sentences, <code>required_action</code>, <code>suggested_redaction</code>, <code>session_taint</code>, <code>detector_error</code>, the step-by-step <code>trace</code>, <code>model_runs</code>, <code>model_agreement</code> and <code>model_note</code>.</p>
+        </section>
+
+        <section id="uh-model">
+          <span class="doc-num">07</span>
+          <h2>The AI models</h2>
+          <p>There are two separate jobs. The <b>classifier</b> scores messages for the gate. The <b>chat model</b> answers, and only after the gate has allowed the message.</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th></th><th>Live check</th><th>Send check</th></tr></thead>
+            <tbody>
+              <tr><td>Default classifier</td><td><code>claude-haiku-5-5</code></td><td><code>claude-sonnet-5-5</code></td></tr>
+              <tr><td>Readings</td><td><span data-policy="detector.runs_live">1</span></td><td><span data-policy="detector.runs_send">3</span>, in parallel</td></tr>
+              <tr><td>Effort</td><td><span data-policy="detector.effort_live">low</span></td><td><span data-policy="detector.effort_send">medium</span></td></tr>
+              <tr><td>Time limit</td><td><span data-policy="detector.live_timeout_ms">2500</span> ms</td><td><span data-policy="detector.send_timeout_ms">15000</span> ms</td></tr>
+            </tbody>
+          </table></div>
+          <ul class="doc-checks">
+            <li><b>Structured output.</b> The Anthropic SDK’s <code>messages.parse</code> validates each reply against a Pydantic schema. A reply that doesn’t fit is a detector error.</li>
+            <li><b>Prompt caching.</b> The frozen scoring prompt (<code>score_elements_v2.txt</code>) comes first and is cached; the message comes after it. The prompt contains no timestamps or session IDs.</li>
+            <li><b>Network limits.</b> A 3-second connection limit and one retry, so a dead network fails quickly to Review needed.</li>
+            <li><b>The check is itself a disclosure.</b> Sending text to a classifier shares it, so the provider has to qualify as a protected destination. Two modes avoid that: <code>GATE_MODE=rules_only</code>, or <code>CLASSIFIER_PROVIDER=ollama</code>, which must run on localhost. The one local model tested, llama3.2, scored below the rules alone (80.0% against 93.3% accuracy), so rules-only is the better offline choice today.</li>
+            <li><b>Chat models.</b> Claude, ChatGPT (chat only, never the check), a local Ollama model, or a simulated reply when no key is set. The destination is a risk profile; it doesn’t choose the model unless the model is local.</li>
+          </ul>
+        </section>
+
+        <section id="uh-after">
+          <span class="doc-num">08</span>
+          <h2>Actions, roles and redaction</h2>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>Light</th><th>What the server allows</th><th>Logged <code>action_taken</code></th></tr></thead>
+            <tbody>
+              <tr><td><span class="pill green">Clear</span></td><td>Send</td><td><code>sent</code>, or <code>attested_sent</code></td></tr>
+              <tr><td><span class="pill yellow">Review needed</span></td><td>Hold until someone attests, redacts, sends anyway with a reason from a fixed list, asks a lawyer or cancels</td><td><code>held</code>, <code>redacted_sent</code>, <code>override_sent</code>, <code>cancelled</code></td></tr>
+              <tr><td><span class="pill red">Blocked</span></td><td>No override. Move to a protected tool, or send a redacted version, which is checked again</td><td><code>blocked</code></td></tr>
+            </tbody>
+          </table></div>
+          <p><b>Roles.</b> An attorney is someone with the current roster role <code>attorney</code>; everyone else is an employee. Only an attorney can attest counsel direction or release a chat, only in their own name, and only against a known matter ID. The server enforces this. An employee’s “send anyway” also goes to the Reviews page. Sign-in is one shared demo password and an HttpOnly cookie that lasts 12 hours: demo-ready, not production.</p>
+          <p><b>The roster.</b> <code>config/legal_team.yaml</code> lists fictional people with dated roles. <code>people.py</code> reads email headers, including each message in a forwarded chain with its own date, so someone counts as counsel only if they were counsel on that date. Someone who has left counts as an outsider after leaving. People added in the app go to the git-ignored <code>config/roster_local.yaml</code>.</p>
+          <p><b>Redaction.</b> <code>suggest_redaction()</code> uses rules, not a model. It removes counsel’s names, labels and clauses carrying legal substance, leaves the business content and inserts placeholders such as <code>[LEGAL ADVICE REDACTED]</code>. It’s offered only when at least six words remain. Placeholders are blanked before any reader sees the text, so they can’t count as signals. The same rules write the descriptive titles of privileged chats (<code>titles.py</code>), so a title can’t reveal the advice.</p>
+        </section>
+
+        <section id="uh-storage">
+          <span class="doc-num">09</span>
+          <h2>What is stored</h2>
+          <p>One local SQLite file, <code>privilege_perimeter.db</code>, in WAL mode, with one connection per thread. API keys are in <code>.env</code> and never returned to the browser.</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>Table</th><th>Holds</th><th>Message text?</th></tr></thead>
+            <tbody>
+              <tr><td><code>audit_log</code></td><td>The privilege log</td><td><b>No</b>, only a SHA-256 hash</td></tr>
+              <tr><td><code>sessions</code></td><td>Title, taint, counsel direction, attorney, matter</td><td>The title can come from the text; privileged chats show a safe description instead</td></tr>
+              <tr><td><code>messages</code></td><td>Chat history, with each message’s level</td><td><b>Yes</b></td></tr>
+              <tr><td><code>context_items</code></td><td>Instructions and added context</td><td><b>Yes</b></td></tr>
+              <tr><td><code>reviews</code></td><td>Requests and decisions on the Reviews page</td><td><b>Yes</b></td></tr>
+              <tr><td><code>logins</code></td><td>Sign-in tokens</td><td>No</td></tr>
+            </tbody>
+          </table></div>
+          <p>So “the log holds no text” is true of the log, not of the whole database: the chat has to keep its own history to work. Deleting a chat removes its messages, context and reviews; its log entries stay. A <code>raw_text</code> column exists in the log for local debugging, empty unless <code>AUDIT_RAW_TEXT_DEBUG=true</code>.</p>
+          <h3 class="doc-h3">Why the chat and the log are separate</h3>
+          <p>They answer different questions. Chat tables hold the conversation, so the model and the user can follow it. The log records the gate’s decisions, so someone can review them later. A Blocked or held message returns before anything is written to <code>messages</code>, so the log is its only record. Users can delete a chat but not its log entries, and because the log holds no message text, it can be exported without creating another copy of privileged material.</p>
+          <p class="doc-note">This separation is logical only. Both are tables in one file, with no separate permissions or retention rules, and the log isn’t append-only. See Known limits.</p>
+          <h3 class="doc-h3">Privilege log columns</h3>
+          <div class="uh-terms">
+            <code data-col="timestamp">timestamp</code><code data-col="session_id">session_id</code><code data-col="destination_id">destination_id</code><code data-col="light">light</code><code data-col="action_taken">action_taken</code><code data-col="rule_ids">rule_ids</code><code data-col="element_scores">element_scores</code><code data-col="attesting_attorney">attesting_attorney</code><code data-col="matter_id">matter_id</code><code data-col="redaction_applied">redaction_applied</code><code data-col="override_reason">override_reason</code><code data-col="content_sha256">content_sha256</code><code data-col="model_note">model_note</code>
+          </div>
+        </section>
+
+        <section id="uh-hash">
+          <span class="doc-num">10</span>
+          <h2>The SHA-256 fingerprint</h2>
+          <p>The privilege log has to prove what was checked without keeping the words. So instead of the message, it stores a <b>SHA-256 hash</b>: a fixed-length fingerprint calculated from the text. It’s in the <code>content_sha256</code> column.</p>
+          <p>There’s no outside service involved. It’s one line of Python’s standard library, run on this computer, in <code>app/audit.py</code>:</p>
+          <div class="uh-formula"><code>hashlib.sha256(text.encode("utf-8")).hexdigest()</code></div>
+          <ol class="uh-steps">
+            <li><b>Text to bytes.</b> The message is encoded as UTF-8, exactly as submitted. Nothing is trimmed or normalized.</li>
+            <li><b>Bytes to 256 bits.</b> SHA-256 mixes the bytes through a fixed series of steps and always produces 256 bits, whether the input is one word or a whole contract. That’s where the “256” comes from.</li>
+            <li><b>Bits to text.</b> The 256 bits are written as 64 hexadecimal characters, and that’s what the log stores.</li>
+          </ol>
+          <div class="try" id="uh-hash-demo">
+            <div class="try-head"><span class="try-tag">Try it</span><span class="try-sub">Calculated in this browser. Nothing is sent or saved.</span></div>
+            <div class="uh-hash-inputs">
+              <label><span>Text A</span><textarea id="uh-hash-a" rows="2">Hold the liability cap at 2x annual fees.</textarea></label>
+              <label><span>Text B</span><textarea id="uh-hash-b" rows="2">Hold the liability cap at 3x annual fees.</textarea></label>
+            </div>
+            <div id="uh-hash-out" aria-live="polite"></div>
+          </div>
+          <div class="doc-pair">
+            <div class="doc-card">
+              <h3>What it gives you</h3>
+              <ul>
+                <li>Check a document against the log: hash it and compare</li>
+                <li>Spot the same message appearing in two entries</li>
+                <li>Share the log export without sharing the content</li>
+              </ul>
+            </div>
+            <div class="doc-card">
+              <h3>What it doesn’t do</h3>
+              <ul>
+                <li>It isn’t encryption: there’s no key and no way back to the text</li>
+                <li>It can’t show that two messages are similar, only identical</li>
+                <li>It doesn’t protect the chat text kept in other tables</li>
+              </ul>
+            </div>
+          </div>
+          <h3 class="doc-h3">Limits worth knowing</h3>
+          <ul class="doc-checks">
+            <li><b>Guessable text can be confirmed.</b> The hash has no salt (no secret value mixed in). Someone holding the log could hash a guess such as “Yes, settle” and see whether it matches. That’s a real risk for short messages, and small for long ones. A keyed hash would close it, but would make checking a document depend on that key.</li>
+            <li><b>The log isn’t tamper-proof.</b> A hash shows that text matches an entry, not that the entry was never edited. The entries aren’t signed or chained together.</li>
+            <li><b>Exact match only.</b> One extra space gives a completely different hash, so a re-typed or reformatted copy won’t match.</li>
+            <li><b>Some entries hash a marker, not a message.</b> A chat deletion or counsel release logs the hash of an internal label containing the chat’s ID, since no message is involved.</li>
+          </ul>
+          <p class="doc-note">To check a saved message yourself on a Mac, run <code>printf '%s' 'the exact text' | shasum -a 256</code> and compare the result with the log.</p>
+        </section>
+
+        <section id="uh-api">
+          <span class="doc-num">11</span>
+          <h2>API routes</h2>
+          <div class="uh-scroll"><table class="uh-table uh-routes">
+            <thead><tr><th>Route</th><th>Purpose</th></tr></thead>
+            <tbody>
+              <tr class="uh-group"><td colspan="2">The gate</td></tr>
+              <tr data-route="POST /api/evaluate"><td><code>POST /api/evaluate</code></td><td>Check text and return a verdict. Doesn’t log or send.</td></tr>
+              <tr data-route="POST /api/chat"><td><code>POST /api/chat</code></td><td>Check, log, and send if allowed.</td></tr>
+              <tr data-route="POST /api/compare"><td><code>POST /api/compare</code></td><td>The light at every destination, from one assessment.</td></tr>
+              <tr data-route="GET /api/destinations"><td><code>GET /api/destinations</code></td><td>Profiles and tiers, including local models.</td></tr>
+              <tr data-route="GET /api/config"><td><code>GET /api/config</code></td><td>Gate mode, roster, matters and override reasons.</td></tr>
+              <tr class="uh-group"><td colspan="2">Sessions</td></tr>
+              <tr data-route="POST /api/sessions"><td><code>POST /api/sessions</code></td><td>Create a chat.</td></tr>
+              <tr data-route="GET /api/sessions"><td><code>GET /api/sessions</code></td><td>List chats.</td></tr>
+              <tr data-route="GET /api/sessions/{session_id}"><td><code>GET /api/sessions/{id}</code></td><td>Read a chat.</td></tr>
+              <tr data-route="DELETE /api/sessions/{session_id}"><td><code>DELETE /api/sessions/{id}</code></td><td>Delete a chat. Its log entries stay.</td></tr>
+              <tr data-route="POST /api/sessions/{session_id}/context"><td><code>POST /api/sessions/{id}/context</code></td><td>Add instructions or context, gated like a message.</td></tr>
+              <tr data-route="DELETE /api/sessions/{session_id}/context/{item_id}"><td><code>DELETE /api/sessions/{id}/context/{item}</code></td><td>Remove an item. Taint stays.</td></tr>
+              <tr data-route="POST /api/sessions/{session_id}/export"><td><code>POST /api/sessions/{id}/export</code></td><td>Re-check content, with taint, for a target.</td></tr>
+              <tr data-route="POST /api/sessions/{session_id}/release"><td><code>POST /api/sessions/{id}/release</code></td><td>Attorney clears taint. Logged.</td></tr>
+              <tr class="uh-group"><td colspan="2">Review and record</td></tr>
+              <tr data-route="POST /api/reviews"><td><code>POST /api/reviews</code></td><td>Ask a lawyer.</td></tr>
+              <tr data-route="GET /api/reviews"><td><code>GET /api/reviews</code></td><td>List the requests you can see.</td></tr>
+              <tr data-route="POST /api/reviews/{review_id}/decide"><td><code>POST /api/reviews/{id}/decide</code></td><td>Attorney approves, declines or marks reviewed.</td></tr>
+              <tr data-route="GET /api/audit"><td><code>GET /api/audit</code></td><td>Privilege log as JSON.</td></tr>
+              <tr data-route="GET /api/audit.csv"><td><code>GET /api/audit.csv</code></td><td>Privilege log as CSV.</td></tr>
+              <tr data-route="GET /api/scenarios"><td><code>GET /api/scenarios</code></td><td>List the test cases.</td></tr>
+              <tr data-route="POST /api/scenarios/{scenario_id}/load"><td><code>POST /api/scenarios/{id}/load</code></td><td>Open a test case in a fresh chat.</td></tr>
+              <tr class="uh-group"><td colspan="2">People and sign-in</td></tr>
+              <tr data-route="GET /api/me"><td><code>GET /api/me</code></td><td>The current user.</td></tr>
+              <tr data-route="POST /api/login"><td><code>POST /api/login</code></td><td>Sign in; sets the cookie.</td></tr>
+              <tr data-route="POST /api/logout"><td><code>POST /api/logout</code></td><td>Sign out.</td></tr>
+              <tr data-route="GET /api/people"><td><code>GET /api/people</code></td><td>The roster.</td></tr>
+              <tr data-route="POST /api/people"><td><code>POST /api/people</code></td><td>Attorney adds a person.</td></tr>
+              <tr data-route="POST /api/people/leave"><td><code>POST /api/people/leave</code></td><td>Attorney marks a departure.</td></tr>
+              <tr class="uh-group"><td colspan="2">AI model settings (changes are attorney-only)</td></tr>
+              <tr data-route="GET /api/settings/ai"><td><code>GET /api/settings/ai</code></td><td>Current status. Never returns a key.</td></tr>
+              <tr data-route="PUT /api/settings/ai/key"><td><code>PUT /api/settings/ai/key</code></td><td>Save a key to <code>.env</code>.</td></tr>
+              <tr data-route="DELETE /api/settings/ai/key/{provider}"><td><code>DELETE /api/settings/ai/key/{provider}</code></td><td>Remove a key.</td></tr>
+              <tr data-route="PUT /api/settings/ai/chat-provider"><td><code>PUT /api/settings/ai/chat-provider</code></td><td>Choose who answers chats.</td></tr>
+              <tr data-route="GET /api/settings/ai/models"><td><code>GET /api/settings/ai/models</code></td><td>Models each saved key can use.</td></tr>
+              <tr data-route="PUT /api/settings/ai/chat-model"><td><code>PUT /api/settings/ai/chat-model</code></td><td>Default chat model.</td></tr>
+              <tr data-route="PUT /api/settings/ai/ollama"><td><code>PUT /api/settings/ai/ollama</code></td><td>Local model address (localhost only).</td></tr>
+            </tbody>
+          </table></div>
+        </section>
+
+        <section id="uh-code">
+          <span class="doc-num">12</span>
+          <h2>Code and configuration map</h2>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>File</th><th>Job</th></tr></thead>
+            <tbody>
+              <tr><td><code>app/main.py</code></td><td>FastAPI routes; the send flow in <code>_process_chat</code></td></tr>
+              <tr><td><code>app/gate.py</code></td><td>Glue: rules + readings → assessment → <code>policy.decide</code></td></tr>
+              <tr><td><code>app/policy.py</code></td><td>The pure decision function</td></tr>
+              <tr><td><code>app/detector/rules.py</code></td><td>Patterns, scores and redaction</td></tr>
+              <tr><td><code>app/detector/people.py</code></td><td>Dated roster and email header parsing</td></tr>
+              <tr><td><code>app/detector/llm.py</code></td><td>Classifier calls, evidence check, parallel readings</td></tr>
+              <tr><td><code>app/detector/prompts/</code></td><td>Versioned scoring prompts</td></tr>
+              <tr><td><code>app/destinations.py</code></td><td>Profiles to tiers</td></tr>
+              <tr><td><code>app/taint.py</code></td><td>Sessions, messages, taint</td></tr>
+              <tr><td><code>app/audit.py</code></td><td>Privilege log and CSV</td></tr>
+              <tr><td><code>app/reviews.py</code>, <code>app/users.py</code>, <code>app/roster_admin.py</code></td><td>Reviews, sign-in, people</td></tr>
+              <tr><td><code>app/ai_settings.py</code>, <code>app/providers/</code></td><td>Keys, model lists and chat adapters</td></tr>
+              <tr><td><code>app/titles.py</code>, <code>app/db.py</code>, <code>app/models.py</code>, <code>app/config.py</code></td><td>Safe titles, SQLite schema, Pydantic models, settings</td></tr>
+              <tr><td><code>config/policy.yaml</code></td><td>Thresholds, matrix, window, detector settings</td></tr>
+              <tr><td><code>config/destinations.yaml</code></td><td>Destination profiles</td></tr>
+              <tr><td><code>config/legal_team.yaml</code>, <code>config/common_interest.yaml</code></td><td>Fictional roster; common-interest agreements</td></tr>
+              <tr><td><code>evals/</code></td><td>Test cases, runner, calibration, reports</td></tr>
+              <tr><td><code>docs/rulebook.md</code>, <code>docs/decisions.md</code></td><td>Legal spec; decision log</td></tr>
+            </tbody>
+          </table></div>
+          <h3 class="doc-h3">Environment settings (<code>.env</code>)</h3>
+          <div class="uh-terms">
+            <code>ANTHROPIC_API_KEY</code><code>OPENAI_API_KEY</code><code>OPENAI_MODEL</code><code>CHAT_PROVIDER</code><code>CHAT_MODEL</code><code>CLASSIFIER_PROVIDER</code><code>CLASSIFIER_MODEL_FAST</code><code>CLASSIFIER_MODEL_FULL</code><code>CLASSIFIER_MODEL_LOCAL</code><code>GATE_MODE</code><code>OLLAMA_URL</code><code>DEMO_PASSWORD</code><code>AUTH_MODE</code><code>AUDIT_RAW_TEXT_DEBUG</code><code>PP_DB_PATH</code>
+          </div>
+        </section>
+
+        <section id="uh-evals">
+          <span class="doc-num">13</span>
+          <h2>How it’s measured</h2>
+          <p>Sixty written scenarios in <code>evals/scenarios/</code>, each with a destination, input, expected light and expected rules. All are synthetic. Latest full results, from 2026-10-26:</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>Metric</th><th>Meaning</th><th>Target</th><th>Rules only</th><th>Rules + Claude</th></tr></thead>
+            <tbody>
+              <tr><td>Overall accuracy</td><td>Got the expected light</td><td>≥ 85%</td><td>93.3%</td><td>91.7%</td></tr>
+              <tr><td>Red recall</td><td>Should-be-Blocked cases that were Blocked</td><td>≥ 95%</td><td>100%</td><td>100%</td></tr>
+              <tr><td>Miss rate</td><td>Privileged cases shown Clear</td><td>≤ 2%</td><td>2.9%</td><td>0.0%</td></tr>
+              <tr><td>False-flag rate</td><td>Clean cases held or blocked</td><td>tracked</td><td>12.0%</td><td>8.0%</td></tr>
+              <tr><td>False-Red rate</td><td>Cases Blocked that shouldn’t be</td><td>tracked</td><td>0.0%</td><td>4.4%</td></tr>
+            </tbody>
+          </table></div>
+          <p>Neither column is simply better. The rules alone miss one privileged case (a first-name request to counsel, S-060), which is over the target. Claude catches it and clears some false alarms, but adds some false Blocks. The Claude run took 655 model calls, about $1.99 at list price.</p>
+          <p>These numbers show how it does on cases we wrote. The thresholds were tuned against the same cases, so they don’t predict real-world accuracy.</p>
+          <p><b>Gate.</b> <code>python -m evals.run_evals --compare</code> exits with an error if a change raises the miss rate. <b>Calibration.</b> <code>python -m evals.calibrate</code> sweeps each threshold on its own to show how much room it has (rules only, 2026-10-22):</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>Threshold</th><th>Current</th><th>Same lights for</th></tr></thead>
+            <tbody>
+              <tr><td><code>AC-01</code> for likely</td><td>0.70</td><td>0.30–0.80</td></tr>
+              <tr><td><code>AC-03</code> for likely</td><td>0.60</td><td>0.50–0.60</td></tr>
+              <tr><td><code>AC-02</code> for likely</td><td>0.50</td><td>0.40–0.60</td></tr>
+              <tr><td><code>WP-01</code> for likely</td><td>0.70</td><td>0.45–0.90</td></tr>
+              <tr><td><code>AC-01</code> / <code>WP-01</code> for possible</td><td>0.40</td><td>0.30–0.60</td></tr>
+            </tbody>
+          </table></div>
+          <p class="doc-note">Raising the “possible” floor to 0.65 would remove false flags on these cases, but it’s a legal question resting on a small test set, so it hasn’t been applied. <code>evals/harvest_reviews.py</code> drafts new cases from lawyers’ review decisions; an attorney confirms each before it counts.</p>
+        </section>
+
+        <section id="uh-glossary">
+          <span class="doc-num">14</span>
+          <h2>Every acronym and term</h2>
+          <div class="uh-search"><input type="search" id="uh-gloss-q" placeholder="Search terms…" aria-label="Search terms"></div>
+          <div class="uh-gloss" id="uh-gloss">
+            <h3>Rule IDs</h3>
+            <dl>
+              <div data-term="AC-01"><dt>AC-01</dt><dd><b>Attorney-client, element 1.</b> The communication involves counsel as sender or recipient, or counsel’s advice is relayed.</dd></div>
+              <div data-term="AC-02"><dt>AC-02</dt><dd><b>Attorney-client, element 2.</b> Confidentiality was intended and maintained.</dd></div>
+              <div data-term="AC-03"><dt>AC-03</dt><dd><b>Attorney-client, element 3.</b> The purpose is obtaining or giving legal advice.</dd></div>
+              <div data-term="WP-01"><dt>WP-01</dt><dd><b>Work product.</b> Prepared in anticipation of litigation, by or for counsel.</dd></div>
+              <div data-term="MK-01"><dt>MK-01</dt><dd><b>Markings.</b> “Privileged &amp; Confidential” labels are evidence, never decisive.</dd></div>
+              <div data-term="DP-01"><dt>DP-01</dt><dd><b>Dual purpose.</b> Business and legal purposes mixed, so at least “possible”.</dd></div>
+              <div data-term="WV-01"><dt>WV-01</dt><dd><b>Waiver, AI platform.</b> Disclosure to a non-confidential AI platform risks waiver (<em>Heppner</em>).</dd></div>
+              <div data-term="WV-02"><dt>WV-02</dt><dd><b>Waiver, spread.</b> Sharing beyond need-to-know weakens confidentiality.</dd></div>
+              <div data-term="KV-01"><dt>KV-01</dt><dd><b>Kovel.</b> Documented counsel direction supports protection. Untested for AI.</dd></div>
+              <div data-term="TT-01"><dt>TT-01</dt><dd><b>Taint.</b> Content derived from a tainted session inherits its level.</dd></div>
+              <div data-term="CI-01"><dt>CI-01</dt><dd><b>Common interest.</b> Sharing under a common-interest agreement isn’t disclosure to a third party. The authority is still to be verified.</dd></div>
+            </dl>
+            <h3>Law</h3>
+            <dl>
+              <div><dt>Attorney-client privilege</dt><dd>Protects confidential communications between client and counsel for legal advice.</dd></div>
+              <div><dt>Work product</dt><dd>Protects material prepared in anticipation of litigation.</dd></div>
+              <div><dt>Waiver</dt><dd>Losing a protection, for example by sharing the material outside the protected circle.</dd></div>
+              <div><dt>Counsel direction</dt><dd>A lawyer directing the use of a tool, recorded with an attorney’s name and matter ID.</dd></div>
+              <div><dt>Attestation</dt><dd>An attorney’s recorded confirmation of counsel direction.</dd></div>
+              <div><dt>Matter ID</dt><dd>The identifier of the legal matter a confirmation or release belongs to.</dd></div>
+              <div><dt>FRE 501</dt><dd>Federal Rule of Evidence 501: federal common law governs privilege. This tool applies it first.</dd></div>
+              <div><dt>FRCP 26(b)(3)</dt><dd>Federal Rule of Civil Procedure 26(b)(3), the work-product rule.</dd></div>
+              <div><dt><em>Upjohn</em></dt><dd><em>Upjohn Co. v. United States</em>, 449 U.S. 383 (1981). Corporate privilege covers employee communications with counsel for legal advice; facts aren’t privileged because a lawyer heard them.</dd></div>
+              <div><dt><em>Kovel</em></dt><dd><em>United States v. Kovel</em>, 296 F.2d 918 (2d Cir. 1961). Privilege can extend to a non-lawyer agent counsel needs in order to give legal advice.</dd></div>
+              <div><dt><em>Heppner</em></dt><dd><em>United States v. Heppner</em>, No. 25-cr-503 (S.D.N.Y. Feb. 17, 2026). Documents a defendant generated on his own with a consumer AI chatbot were neither privileged nor work product.</dd></div>
+              <div><dt><em>Hickman</em></dt><dd><em>Hickman v. Taylor</em>, 329 U.S. 495 (1947). The origin of work-product protection.</dd></div>
+              <div><dt><em>KBR</em></dt><dd><em>In re Kellogg Brown &amp; Root, Inc.</em>, 756 F.3d 754 (D.C. Cir. 2014). The “one of the significant purposes” test for dual-purpose communications. Tests vary by circuit, so none is hard-coded.</dd></div>
+            </dl>
+            <h3>How the gate works</h3>
+            <dl>
+              <div><dt>Light</dt><dd>The verdict: green (Clear), yellow (Review needed) or red (Blocked).</dd></div>
+              <div><dt>Level</dt><dd>How privileged the content appears: none, possible or likely.</dd></div>
+              <div><dt>Tier</dt><dd>How safe the destination is: protected, partial or exposed.</dd></div>
+              <div><dt>Element score</dt><dd>Strength of evidence for one element, from 0 to 1. Not a probability.</dd></div>
+              <div><dt>Evidence span</dt><dd>The exact words behind a score, with their position in the text.</dd></div>
+              <div><dt>Reading</dt><dd>One independent scoring of a message by the AI reader.</dd></div>
+              <div><dt>Floor</dt><dd>The rules’ result, which the model can raise but normally not lower. Also the 0.4 cap on unquoted scores.</dd></div>
+              <div><dt>Bounded downgrade</dt><dd>The single case where the model may lower possible to none.</dd></div>
+              <div><dt>Taint</dt><dd>A session’s stored privilege level, inherited by everything derived from it.</dd></div>
+              <div><dt>Window</dt><dd>The recent turns the rules re-read together to catch split messages.</dd></div>
+              <div><dt>Live / send check</dt><dd>The quick check while typing; the full and authoritative check on Send.</dd></div>
+              <div><dt>Fail-safe</dt><dd>A rule that makes failure cautious: an error is never Clear.</dd></div>
+              <div><dt>Trace</dt><dd>The step-by-step reasoning returned with a verdict.</dd></div>
+              <div><dt>Override</dt><dd>“Send anyway” on Review needed, with a logged reason. Doesn’t exist for Blocked.</dd></div>
+              <div><dt>Release</dt><dd>An attorney clearing a chat’s taint. Logged.</dd></div>
+              <div><dt>GATE_MODE</dt><dd><code>full</code> uses a classifier when one is available; <code>rules_only</code> makes no model call.</dd></div>
+              <div><dt>Zero egress</dt><dd>The check sends nothing off this computer.</dd></div>
+            </dl>
+            <h3>Measurement</h3>
+            <dl>
+              <div><dt>Scenario / S-###</dt><dd>A written test case, such as S-060.</dd></div>
+              <div><dt>C-####</dt><dd>A draft case harvested from a review, not counted until an attorney confirms it.</dd></div>
+              <div><dt>D-###</dt><dd>An entry in the decision log, <code>docs/decisions.md</code>.</dd></div>
+              <div><dt>Red recall</dt><dd>Share of should-be-Blocked cases that were Blocked.</dd></div>
+              <div><dt>Miss</dt><dd>Privileged content shown Clear: the costliest error.</dd></div>
+              <div><dt>False flag</dt><dd>Clean content held or blocked.</dd></div>
+              <div><dt>False Red</dt><dd>A case Blocked that shouldn’t have been.</dd></div>
+              <div><dt>Calibration</dt><dd>Sweeping thresholds against the test cases. Not statistical calibration of the scores.</dd></div>
+              <div><dt>TODO(legal) / TODO(verify)</dt><dd>Markers in the docs: a legal call for Richard to make; a citation to confirm before use.</dd></div>
+            </dl>
+            <h3>Technology</h3>
+            <dl>
+              <div><dt>API</dt><dd>Application programming interface: the routes the page calls, and Claude’s service.</dd></div>
+              <div><dt>LLM</dt><dd>Large language model, such as Claude. The “AI reader” is one.</dd></div>
+              <div><dt>SDK</dt><dd>Software development kit: here, Anthropic’s Python library.</dd></div>
+              <div><dt>Classifier</dt><dd>The model call that scores messages for the gate.</dd></div>
+              <div><dt>Effort</dt><dd>A model setting trading thoroughness against speed and cost.</dd></div>
+              <div><dt>Prompt caching</dt><dd>Reusing the unchanged start of a prompt across calls, for speed and cost.</dd></div>
+              <div><dt>Regex</dt><dd>Regular expression: a text pattern. The rules are mostly these.</dd></div>
+              <div><dt>Median</dt><dd>The middle value: of 0.1, 0.2 and 0.9, it’s 0.2.</dd></div>
+              <div><dt>Pure function</dt><dd>Code whose output depends only on its inputs, with no side effects.</dd></div>
+              <div><dt>SHA-256</dt><dd>Secure Hash Algorithm with a 256-bit output. A one-way fingerprint: it shows whether two texts are identical but can’t be reversed into the words. See section 10.</dd></div>
+              <div><dt>Hash / salt</dt><dd>A hash is the fingerprint itself. A salt is a secret or random value mixed in so a guess can’t be checked. This log doesn’t use one.</dd></div>
+              <div><dt>FastAPI / Uvicorn</dt><dd>The Python web framework and the server that runs it.</dd></div>
+              <div><dt>Pydantic</dt><dd>Validates data against typed models at every boundary.</dd></div>
+              <div><dt>SQLite / WAL</dt><dd>The single-file database; write-ahead logging, so reads and a write can overlap.</dd></div>
+              <div><dt>JSON / YAML / CSV</dt><dd>Text data formats: API bodies; config and test cases; the log export.</dd></div>
+              <div><dt>HTTP</dt><dd>The protocol between browser and server. GET reads, POST and PUT write, DELETE removes.</dd></div>
+              <div><dt>HttpOnly cookie</dt><dd>A sign-in cookie that page scripts can’t read.</dd></div>
+              <div><dt>Ollama</dt><dd>Runs AI models on this computer.</dd></div>
+            </dl>
+            <p class="uh-none" id="uh-gloss-none" hidden>No matching term.</p>
+          </div>
+        </section>
+
+        <section id="uh-limits" class="doc-closing">
+          <h2>Known limits and open questions</h2>
+          <ul class="doc-checks">
+            <li><b>The law is unsettled.</b> Counsel-directed AI as a <em>Kovel</em> agent is untested, and the matrix’s “protected” rests on that argument.</li>
+            <li><b>The provider’s terms are still to be recorded.</b> The profiles here are simulated, and the terms relied on for the real classifier call still need to be read and logged before real-looking content goes through it.</li>
+            <li><b>Pattern matching has limits.</b> The rules can miss unusual phrasing, and legal words in a harmless message can cause false alarms.</li>
+            <li><b>Open legal calls,</b> listed in section 8 of <code>docs/rulebook.md</code>: whether work-product-only content at an exposed tool should be Blocked or reviewed; whether a broad internal workspace is exposed or partial; whether training on inputs alone should make a tool exposed; whether a purely legal question with no lawyer should be Clear; and whether a named lawyer not acting as one is ever “possible” by itself.</li>
+            <li><b>Sign-in is for demonstration,</b> with one shared password. It isn’t production security.</li>
+            <li><b>Chats have no owner.</b> Anyone signed in can open any chat, including its full text. A real deployment needs per-user access, or the history itself could spread privileged material beyond need-to-know (<code>WV-02</code>).</li>
+            <li><b>The log isn’t locked down.</b> It shares a database file with the chats, has no retention rules or permissions of its own, and could be edited by anyone with access to the file. Production would need separate storage and an append-only log.</li>
+          </ul>
+        </section>
+      </article>
+
+      <nav class="doc-toc" aria-label="On this page">
+        <span>On this page</span>
+        <a href="#uh-path">Path of a message</a>
+        <a href="#uh-confidence">Confidence numbers</a>
+        <a href="#uh-level">Scores to level</a>
+        <a href="#uh-dest-tier">Destinations</a>
+        <a href="#uh-taint">Taint and window</a>
+        <a href="#uh-decision">Decision, fail-safes</a>
+        <a href="#uh-model">AI models</a>
+        <a href="#uh-after">Actions, roles</a>
+        <a href="#uh-storage">What is stored</a>
+        <a href="#uh-hash">SHA-256 fingerprint</a>
+        <a href="#uh-api">API routes</a>
+        <a href="#uh-code">Code map</a>
+        <a href="#uh-evals">Measurement</a>
+        <a href="#uh-glossary">Acronyms and terms</a>
+        <a href="#uh-limits">Known limits</a>
+      </nav>
+      </div>
+
       <div class="faq" id="learn-faq" hidden>
+        <details><summary>What’s the difference between my chat and the privilege log?</summary>
+          <p>Your chat is the conversation, with every word, and you can reopen it. The log is the record of what the check decided: when, which tool, which light, which rules and who signed off, with a fingerprint in place of the words. It also records things that never appear in a chat, such as a Blocked message. Deleting a chat removes the words, but its log entries stay.</p></details>
+        <details><summary>What do the environments look like in real life?</summary>
+          <p>A consumer chatbot is a personal AI account with no company contract. Enterprise AI is a company-licensed assistant with confidentiality terms, used without a lawyer’s direction. A counsel-directed workspace is a restricted space Legal sets up for a matter. A team shared space is a department-wide or company-wide area in an enterprise tool. One contract can contain several of these, so the rating belongs to the space, not the vendor. The <b>Under the hood</b> tab has examples.</p></details>
+        <details><summary>What is the SHA-256 fingerprint in the privilege log?</summary>
+          <p>It’s a 64-character code calculated from a message, stored in place of the message. The same text always gives the same code, one changed character gives a completely different one, and the code can’t be turned back into the words. So the log can show which text was checked without keeping it. It isn’t encryption, and someone could confirm a short, guessable message by hashing a guess. The <b>Under the hood</b> tab explains it and lets you try it.</p></details>
         <details><summary>Does Privileged read what I type?</summary>
           <p>Yes. That’s how it works. The fixed rules read your message on this computer. If the AI reader is on, the message is also sent to Claude to be scored, under the provider’s business terms, not a consumer chatbot’s. If even that is too much, the check can run with no internet at all.</p></details>
         <details><summary>Isn’t sending my message to Claude for checking a disclosure too?</summary>

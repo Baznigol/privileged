@@ -1079,6 +1079,10 @@ function wire() {
   $("#close-key").addEventListener("click", () => $("#key-modal").close());
   $("#open-scenarios").addEventListener("click", showScenarios);
   $("#open-learn").addEventListener("click", () => showLearn("explainer"));
+  for (const b of document.querySelectorAll("[data-hood]")) b.addEventListener("click", () => {
+    showLearn("hood");
+    document.getElementById(b.dataset.hood).scrollIntoView({ block: "start" });
+  });
   setupLearnToc();
   setupFaq();
   $("#open-tour").addEventListener("click", () => showTour(0));
@@ -2163,10 +2167,13 @@ let scenarioFilter = "all";
 
 function showLearn(tab) {
   showView("learn-view");
-  hvTabs($("#learn-tabs"), [["explainer", "The explainer"], ["faq", "Common questions"]], tab, showLearn);
+  hvTabs($("#learn-tabs"), [["explainer", "The explainer"], ["hood", "Under the hood"], ["faq", "Common questions"]], tab, showLearn);
   $("#learn-explainer").hidden = tab !== "explainer";
+  $("#learn-hood").hidden = tab !== "hood";
   $("#learn-faq").hidden = tab !== "faq";
+  $("#learn-view").scrollTop = 0;
   if (tab === "explainer") setupExplainer();
+  if (tab === "hood") setupHood();
 }
 
 // Common questions: answers slide open and closed instead of jumping.
@@ -2483,11 +2490,204 @@ function setupLearnToc() {
   });
   view.addEventListener("scroll", () => {
     const top = view.getBoundingClientRect().top + 120;
-    let current = links[0];
-    for (const a of links) if (document.querySelector(a.getAttribute("href")).getBoundingClientRect().top <= top) current = a;
-    if (view.scrollTop + view.clientHeight >= view.scrollHeight - 4) current = links[links.length - 1];
-    for (const a of links) a.classList.toggle("on", a === current);
+    // Each tab has its own list; only the one on screen is tracked.
+    const shown = links.filter((a) => !a.closest(".doc-layout").hidden);
+    let current = shown[0];
+    for (const a of shown) if (document.querySelector(a.getAttribute("href")).getBoundingClientRect().top <= top) current = a;
+    if (view.scrollTop + view.clientHeight >= view.scrollHeight - 4) current = shown[shown.length - 1];
+    for (const a of shown) a.classList.toggle("on", a === current);
   }, { passive: true });
+}
+
+// ---------- Under the hood: the technical tab (D-049) ----------
+
+const HOOD_DESTS = [["consumer_sim", "Consumer chatbot"], ["enterprise_no_counsel", "Enterprise"], ["counsel_workspace", "Counsel workspace"], ["team_shared_space", "Shared space"]];
+const HOOD_ELEMENTS = [["ac01", "AC-01"], ["ac02", "AC-02"], ["ac03", "AC-03"], ["wp01", "WP-01"]];
+const fmtScore = (v) => Number(v).toFixed(2);
+const pillFor = (light) => el("span", { class: `pill ${light}` }, LABELS[light]);
+
+function scoreBars(scores) {
+  return el("div", { class: "uh-bars" }, HOOD_ELEMENTS.map(([, id]) => el("div", {},
+    el("code", {}, id), el("small", {}, ELEMENT_NAMES[id]),
+    el("span", { class: "uh-bar", "aria-hidden": "true" }, el("i", { style: `width:${(scores[id] || 0) * 100}%` })),
+    el("b", {}, fmtScore(scores[id] || 0)))));
+}
+
+function hoodResult(v, destLabel) {
+  const readings = v.gate_mode !== "full" ? "Rules only, no model call"
+    : v.detector_error ? "The AI reader failed, so the rules stand"
+    : `${v.model_runs} ${v.model_runs === 1 ? "reading" : "readings"}${v.model_agreement === true && v.model_runs > 1 ? ", all agree" : v.model_agreement === false ? ", split, so read cautiously" : ""}`;
+  const facts = [["Level", v.privilege_level], ["Tier", v.destination_tier], ["Session taint", v.session_taint], ["Readers", readings]];
+  const quotes = [...new Map(v.evidence_spans.map((e) => [`${e.rule_id}|${e.text}`, e])).values()].slice(0, 8);
+  return el("div", { class: "try-result" },
+    el("div", { class: "try-verdict" },
+      el("span", { class: `try-status ${v.light}` }, el("i", { "aria-hidden": "true" }), LABELS[v.light]),
+      el("span", { class: "try-dest" }, destLabel)),
+    scoreBars(v.element_scores),
+    el("dl", { class: "try-rows" }, facts.map(([k, val]) => el("div", {}, el("dt", {}, k), el("dd", {}, el("span", {}, val))))),
+    v.rule_ids.length ? el("div", { class: "uh-rule-row" }, el("span", {}, "Rules cited"), el("div", {}, v.rule_ids.map((r) => el("code", {}, r)))) : null,
+    quotes.length ? el("div", { class: "try-quotes" }, el("span", {}, "Evidence"),
+      el("div", {}, quotes.map((q) => el("q", { title: q.rule_id }, q.text)))) : null,
+    el("div", { class: "uh-trace" }, el("span", {}, "The server’s reasoning, in order"),
+      el("ol", {}, v.trace.map((t) => el("li", {}, t)))));
+}
+
+function setupHoodLive() {
+  const input = $("#uh-input"), out = $("#uh-out"), run = $("#uh-run");
+  let dest = HOOD_DESTS[0][0], seq = 0;
+  const seg = segControl($("#uh-dest"), HOOD_DESTS, dest, (key) => { dest = key; seg.select(key); if (input.value.trim()) check(); });
+  $("#uh-chips").replaceChildren(...TRY_EXAMPLES.map(([label, text]) => el("button", { type: "button", class: "try-chip",
+    on: { click: (e) => {
+      for (const c of $("#uh-chips").children) c.classList.toggle("on", c === e.currentTarget);
+      input.value = text; check();
+    } } }, label)));
+  input.addEventListener("input", () => { for (const c of $("#uh-chips").children) c.classList.remove("on"); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) check(); });
+  run.addEventListener("click", check);
+  async function check() {
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const mine = ++seq;
+    run.disabled = true;
+    out.replaceChildren(el("div", { class: "try-wait" }, el("span", { class: "try-spin" }), "Running the send check…"));
+    let v;
+    try {
+      v = await tourEvaluate(text, dest);
+    } catch {
+      if (mine === seq) out.replaceChildren(el("p", { class: "try-err" }, "Couldn’t run the check just now. Try again in a moment."));
+      return;
+    } finally { if (mine === seq) run.disabled = false; }
+    if (mine !== seq) return;
+    out.replaceChildren(hoodResult(v, HOOD_DESTS.find(([id]) => id === dest)[1]));
+    swapIn(out.firstChild);
+  }
+  return () => seg.select(dest);
+}
+
+function setupHoodReadings() {
+  const cases = JSON.parse($("#uh-reading-data").textContent);
+  const out = $("#uh-reading-out");
+  const row = (label, s, extra) => el("tr", { class: extra || "" }, el("td", {}, label),
+    HOOD_ELEMENTS.map(([k]) => el("td", {}, s ? fmtScore(s[k]) : "—")));
+  const show = (c) => {
+    for (const b of $("#uh-reading-chips").children) b.classList.toggle("on", b.dataset.key === c.key);
+    const f = c.final;
+    const light = f.error ? "Check failed: at least Review needed" : `Level: ${f.level}`;
+    out.replaceChildren(el("div", {},
+      el("p", { class: "uh-caption" }, c.caption),
+      el("div", { class: "uh-scroll" }, el("table", { class: "uh-table uh-num" },
+        el("thead", {}, el("tr", {}, el("th", {}), HOOD_ELEMENTS.map(([, id]) => el("th", {}, id)))),
+        el("tbody", {},
+          row("Fixed rules", c.rules),
+          c.readings.map((r, i) => r.failed
+            ? el("tr", { class: "uh-failed" }, el("td", {}, `Reading ${i + 1}`), el("td", { colspan: "4" }, "Failed"))
+            : row(`Reading ${i + 1}`, r)),
+          row("Used", f, "uh-final")))),
+      el("p", { class: "uh-outcome" }, el("b", {}, light))));
+    swapIn(out.firstChild);
+  };
+  $("#uh-reading-chips").replaceChildren(...cases.map((c) => el("button", { type: "button", class: "try-chip", "data-key": c.key,
+    on: { click: () => show(c) } }, c.label)));
+  show(cases[0]);
+}
+
+function setupScoreLab() {
+  // The thresholds come from this page's own policy values, which a test keeps equal to policy.yaml.
+  const t = (path) => Number(document.querySelector(`[data-policy="content_levels.${path}"]`).textContent);
+  const scores = { ac01: 0.9, ac02: 0.6, ac03: 0.85, wp01: 0 };
+  let tier = "exposed";
+  const out = $("#uh-lab-out");
+  const hints = { ac01: `likely needs ${t("likely.ac01_min")}`, ac02: `likely needs ${t("likely.ac02_min")}`, ac03: `likely needs ${t("likely.ac03_min")}`, wp01: `likely at ${t("likely.wp01_min")}` };
+  const update = () => {
+    const f = t("possible.any_element_min");
+    const mk = $("#uh-mk").checked, dp = $("#uh-dp").checked;
+    const likelyAc = scores.ac01 >= t("likely.ac01_min") && scores.ac03 >= t("likely.ac03_min") && scores.ac02 >= t("likely.ac02_min");
+    const likelyWp = scores.wp01 >= t("likely.wp01_min");
+    const possible = scores.ac01 >= f || scores.wp01 >= f || mk || dp;
+    const level = likelyAc || likelyWp ? "likely" : possible ? "possible" : "none";
+    let why;
+    if (likelyWp) why = "WP-01 alone reaches the work-product threshold.";
+    else if (likelyAc) why = "Counsel, confidentiality and legal advice all clear their thresholds.";
+    else if (level === "possible") {
+      why = scores.ac01 >= t("likely.ac01_min") && scores.ac03 >= t("likely.ac03_min")
+        ? "Counsel and legal advice are strong, but confidentiality is too low for likely."
+        : "A counsel or litigation signal, a label or mixed purposes makes it worth a look.";
+    } else why = scores.ac03 >= f ? "A legal topic with no counsel or litigation signal: nothing privileged to waive." : "No element reaches the floor, and there are no flags.";
+    const light = MATRIX[level][tier];
+    out.replaceChildren(el("div", { class: "uh-lab-verdict" }, el("span", {}, "Level ", el("b", {}, level)), el("span", { class: "uh-times" }, "×"), el("span", {}, el("b", {}, tier)), el("span", { class: "uh-times" }, "→"), pillFor(light)), el("p", {}, why));
+  };
+  $("#uh-sliders").replaceChildren(...HOOD_ELEMENTS.map(([k, id]) => {
+    const value = el("output", {}, fmtScore(scores[k]));
+    const slider = el("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(scores[k]), "aria-label": `${id} score`,
+      on: { input: (e) => { scores[k] = Number(e.target.value); value.textContent = fmtScore(scores[k]); update(); } } });
+    return el("label", {}, el("span", {}, el("code", {}, id), " ", ELEMENT_NAMES[id]), slider, value, el("small", {}, hints[k]));
+  }));
+  $("#uh-mk").addEventListener("change", update);
+  $("#uh-dp").addEventListener("change", update);
+  const seg = segControl($("#uh-tier"), [["protected", "Protected"], ["partial", "Partial"], ["exposed", "Exposed"]], tier, (key) => { tier = key; seg.select(key); update(); });
+  update();
+  return () => seg.select(tier);
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function setupHashDemo() {
+  const a = $("#uh-hash-a"), b = $("#uh-hash-b"), out = $("#uh-hash-out");
+  if (!window.crypto?.subtle) {
+    out.replaceChildren(el("p", { class: "uh-caption" }, "This browser only calculates hashes on a secure page, such as localhost."));
+    return;
+  }
+  let seq = 0;
+  const update = async () => {
+    const mine = ++seq;
+    const [ha, hb] = await Promise.all([sha256Hex(a.value), sha256Hex(b.value)]);
+    if (mine !== seq) return;
+    const same = [...ha].filter((c, i) => c === hb[i]).length;
+    out.replaceChildren(
+      el("div", { class: "uh-hash-row" }, el("span", {}, "A"), el("code", { id: "uh-hash-a-out" }, ha)),
+      el("div", { class: "uh-hash-row" }, el("span", {}, "B"), el("code", {}, hb)),
+      el("p", { class: "uh-outcome" }, ha === hb
+        ? el("b", {}, "Identical text, identical fingerprint.")
+        : [el("b", {}, "Different."), ` Only ${same} of 64 characters line up, about what chance would give, however small the edit.`]));
+  };
+  a.addEventListener("input", update);
+  b.addEventListener("input", update);
+  update();
+}
+
+function setupGlossary() {
+  const q = $("#uh-gloss-q"), root = $("#uh-gloss");
+  q.addEventListener("input", () => {
+    const needle = q.value.trim().toLowerCase();
+    let total = 0;
+    for (const dl of root.querySelectorAll("dl")) {
+      let shown = 0;
+      for (const item of dl.children) {
+        const hit = !needle || item.textContent.toLowerCase().includes(needle);
+        item.hidden = !hit;
+        if (hit) shown++;
+      }
+      dl.hidden = !shown;
+      dl.previousElementSibling.hidden = !shown;
+      total += shown;
+    }
+    $("#uh-gloss-none").hidden = total > 0;
+  });
+}
+
+let hoodRemeasure = null;
+function setupHood() {
+  if (hoodRemeasure) { hoodRemeasure(); return; }
+  const live = setupHoodLive();
+  setupHoodReadings();
+  const lab = setupScoreLab();
+  setupHashDemo();
+  setupGlossary();
+  hoodRemeasure = () => { live(); lab(); };
+  requestAnimationFrame(hoodRemeasure);
 }
 
 let scenarioQuery = "";

@@ -302,7 +302,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 - **Yellow modal:** attest counsel direction (attorney name + matter ID), apply redaction, or cancel.
 - **Red state:** blocked message, redaction preview with diff, re-check button.
 - **Audit tab:** privilege log table and CSV export.
-- **Guided tour and Example cases** are separate pages (D-025): the tour is ten one-idea steps with live examples and a one-sentence talking point each (D-045); cases are a searchable list, and trying one opens a normal chat with a banner stating the expected outcome. Nothing is overlaid on the chat. **How it works** (D-046, D-048) is a plain-English, interactive explainer for lay readers (a playable decision table, a taint stepper, a live two-readers check and a five-case quiz) with a Common questions tab.
+- **Guided tour and Example cases** are separate pages (D-025): the tour is ten one-idea steps with live examples and a one-sentence talking point each (D-045); cases are a searchable list, and trying one opens a normal chat with a banner stating the expected outcome. Nothing is overlaid on the chat. **How it works** (D-046, D-048) is a plain-English, interactive explainer for lay readers (a playable decision table, a taint stepper, a live two-readers check and a five-case quiz) with a Common questions tab, and an **Under the hood** tab (D-049) with the technical version: backend path, scores, environments, SHA-256, routes and glossary, kept true by `tests/test_how_it_works.py`.
 - **Disclaimer:** shown at the foot of the "Why this light" drawer ("Risk triage, not legal advice. Counsel makes privilege determinations."), not under the composer (Richard's call, 2026-10-21).
 
 ## Hard constraints
