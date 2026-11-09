@@ -1279,6 +1279,38 @@ async function signOut() {
   toast(`Signed out. You're ${user.name}.`, "ok");
 }
 
+// ---------- demo mode (D-051): the recording instance, scripts/demo.sh ----------
+// Hidden keys, so nothing extra shows on camera. Option on a Mac (Alt elsewhere):
+//   Option+1  the counsel's advice email (beats 1 and 4)
+//   Option+2  the beat 3 request
+//   Option+0  reset: wipe the demo chats, log and sign-in, back to light theme
+const DEMO_TEXT = {
+  Digit1: EXAMPLES[0].text,
+  Digit2: "Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.",
+};
+
+function wireDemoKeys() {
+  document.addEventListener("keydown", async (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    if (DEMO_TEXT[e.code]) {
+      e.preventDefault();  // Option+digit would otherwise type a symbol
+      showChat();
+      setInput(DEMO_TEXT[e.code]);
+      liveEvaluate();
+      $("#input").focus();
+    } else if (e.code === "Digit0") {
+      e.preventDefault();
+      if (!confirm("Reset the demo? This wipes every demo chat, the log and the sign-in.")) return;
+      await api("/api/demo/reset", { method: "POST" });
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith("privileged.")) localStorage.removeItem(k);
+        localStorage.setItem(THEME_KEY, "light");
+      } catch (_) { /* private window */ }
+      location.href = "/";
+    }
+  });
+}
+
 /** Load what depends on who you are, after signing in (first time or a switch). */
 async function afterSignIn(user) {
   const first = !state.config;
@@ -1291,7 +1323,7 @@ async function afterSignIn(user) {
   }
   setUser(user, { quiet: first });
   renderAccountList();
-  if (first) await finishInit();
+  if (first) { await finishInit(); if (state.config.demo_mode) wireDemoKeys(); }
   else { renderGateChip(); await refreshSessions(); if (!$("#people-view").hidden) showPeople(); }
   // The composer shows model names, so fetch what the saved keys can use.
   if (state.config.ai.anthropic.has_key || state.config.ai.openai.has_key) {

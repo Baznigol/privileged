@@ -4,14 +4,12 @@ A recorded walkthrough for an in-house legal interview. Built for a two-minute s
 
 ## Before you record
 
-- [ ] Start the app: `uvicorn app.main:app` and open http://localhost:8000.
-- [ ] Warm up: paste any message once and wait for the light. The first check after a start takes a few extra seconds while the connection to Claude opens.
-- [ ] Optional clean slate: move the dev database aside (`mv privilege_perimeter.db privilege_perimeter.db.bak`) and restart, so the sidebar shows only demo chats.
+- [ ] Start the demo instance (D-051): `scripts/demo.sh`, then open http://localhost:8001. It's the same app with its own database, so the sidebar shows only demo chats and your dev chats on port 8000 are untouched. It starts empty every time.
+- [ ] Warm up: press Option+1 once and wait for the light. The first check after a start takes a few extra seconds while the connection to Claude opens. Then press Option+0 to reset.
+- [ ] Demo keys (nothing shows on screen): **Option+1** fills the counsel's-advice email, **Option+2** fills the beat 3 request, **Option+0** resets everything between takes (chats, log, reviews, sign-in) after a confirmation, and switches to the light theme.
 - [ ] Light theme (sun icon, top right). Browser window about 1440 × 900, sidebar open, zoom 100%.
 - [ ] The app opens as **Tom Becker** (Account Executive, an employee). If you're signed in as someone else, bottom left → **Sign out**.
 - [ ] If an Anthropic key is set, the chip above the name reads "Rules + Claude"; otherwise "Rules only". Either works; say which in the open.
-- [ ] Have the email ready to paste: on an empty chat, the **Try an example** link under the composer → **Counsel's advice email** fills it in.
-- [ ] Have the beat 3 request on the clipboard, so you paste it rather than type it: *Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.*
 
 ## Timing
 
@@ -38,7 +36,7 @@ Screen: the empty chat, "How can I help, Tom?"
 ## 1. The risk: counsel's advice into a consumer chatbot (20 s)
 
 1. Destination picker: **Simulated consumer chatbot**.
-2. Paste the counsel's-advice email. The light in the composer turns **Blocked** as you type.
+2. Press Option+1 to fill in the counsel's-advice email. The light in the composer turns **Blocked** as you type.
 3. Press Send. One line appears above the composer: *"Not sent. Sending this to Simulated consumer chatbot could waive privilege."*
 4. Click **Options**. The side panel quotes the words behind each reason: a lawyer is involved ("Dana Ruiz"), it gives legal advice ("My advice"), and the tool's terms let the provider disclose what you send.
 
@@ -53,7 +51,7 @@ Screen: the empty chat, "How can I help, Tom?"
 
 ## 3. The derived-content trap: session taint (35 s)
 
-1. Paste the request and send it: *Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.* It's **Clear** (still the counsel workspace), and the AI drafts the note (about 5 s).
+1. Press Option+2 for the request and send it: *Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.* It's **Clear** (still the counsel workspace), and the AI drafts the note (about 5 s).
 2. Point at the note: it doesn't mention a lawyer, legal advice or privilege. On its own it reads like ordinary business email.
 3. On that reply, click **Export** → **Team shared space**.
 4. **Blocked**, citing **TT-01**: the note was derived from counsel's advice in this chat, and the space is open to the whole company.
@@ -66,7 +64,7 @@ If you have a spare second, point at the sidebar: the chat shows as **Kestrel re
 
 ## 4. The judgment call: only counsel confirms (15 s)
 
-1. **New chat**. Destination: **Enterprise AI, no counsel direction**. Paste the same email, Send.
+1. **New chat**. Destination: **Enterprise AI, no counsel direction**. Option+1 for the same email, Send.
 2. The **Review needed** window opens. Point at **Ask a lawyer**; don't complete the flow.
 
 > "Enterprise terms help, but without counsel's direction protection is uncertain, so it asks. Only an attorney can confirm counsel direction, in their own name, and it's recorded."
@@ -107,7 +105,7 @@ So don't push through. Switch to offline mode, which takes about ten seconds:
 2. Restart with Claude turned off:
 
    ```bash
-   GATE_MODE=rules_only ANTHROPIC_API_KEY= .venv/bin/uvicorn app.main:app --port 8000
+   scripts/demo.sh --offline
    ```
 
 3. Reload the page. The chip at the bottom left reads **Rules only**.
@@ -118,7 +116,7 @@ In offline mode all five beats give the same lights as the script, instantly, be
 
 **For a real reply offline:** if Ollama is running with a model that loads (llama3.2 on this laptop), the Blocked line in beat 1 also offers **Send it to … on this device**, naming the model. Use that instead of the counsel workspace in beat 2. It's protected because nothing leaves the machine, and the local model writes a real answer (slower: allow 10–20 s).
 
-To go back online, restart without the two settings: `.venv/bin/uvicorn app.main:app --port 8000`.
+To go back online, restart with `scripts/demo.sh`. Either restart starts the demo empty, so redo the beats from the top.
 
 ## Numbers to have ready
 

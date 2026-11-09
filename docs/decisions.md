@@ -262,3 +262,9 @@ Richard asked for How it works to explain the backend completely: all the acrony
 
 Richard wanted readers to understand how the chat and the log differ. The Explainer's "Who decides, and what's recorded" section now has a table of what each one records, with a matching Common questions entry. Under the hood explains why they're separate and adds two Known limits: chats have no owner, and the log shares a file with the chats and isn't append-only. A test confirms that a Blocked message is written only to the log, that the log holds no text, and that entries survive deleting the chat. No change to the light logic.
 
+
+## D-051 — 2026-11-09 — A separate demo instance for recording
+
+Richard asked for a demo-friendly version of the app to record the walkthrough. It is the same code, not a copy: two copies would drift, and "is this the real thing?" should have the answer yes. `scripts/demo.sh` starts it on port 8001 with `DEMO_MODE=true`, its own database (`demo.db`) and its own roster file (`demo_roster_local.yaml`), both git-ignored and deleted on every start. The dev app on port 8000 and its chats are never touched. `--offline` runs it rules-only.
+
+Two additions exist only in demo mode, and neither shows on screen. Option+1 and Option+2 fill the composer with the counsel email and the beat 3 request, so nothing is pasted on camera. Option+0 asks for confirmation, then `POST /api/demo/reset` empties every table and the demo roster and the page reloads in light theme as Tom Becker. Outside demo mode the route answers 404 (tested in `tests/test_demo.py`). Verdicts are still computed live; replaying recorded verdicts was considered and not built. No change to the light logic.

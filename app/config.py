@@ -42,6 +42,7 @@ class Settings:
     gate_mode: str          # "full" | "rules_only"
     audit_raw_text_debug: bool
     db_path: Path
+    demo_mode: bool         # the recording instance (scripts/demo.sh): allows a one-call reset
 
     @property
     def llm_enabled(self) -> bool:
@@ -70,6 +71,7 @@ def get_settings() -> Settings:
         gate_mode=os.environ.get("GATE_MODE", "full"),
         audit_raw_text_debug=os.environ.get("AUDIT_RAW_TEXT_DEBUG", "false").lower() == "true",
         db_path=Path(os.environ.get("PP_DB_PATH", ROOT / "privilege_perimeter.db")),
+        demo_mode=os.environ.get("DEMO_MODE", "false").lower() == "true",
     )
 
 

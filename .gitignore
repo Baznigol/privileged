@@ -11,3 +11,4 @@ __pycache__/
 *.db-shm
 .firecrawl/
 config/roster_local.yaml
+demo_roster_local.yaml

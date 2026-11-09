@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import ai_settings, audit, roster_admin, gate, reviews, taint
+from app import ai_settings, audit, demo, roster_admin, gate, reviews, taint
 from app.config import ROOT, get_legal_team, get_settings
 from app.destinations import all_destinations, get_destination, tier_for
 from app.models import (
@@ -164,7 +164,17 @@ def config() -> dict:
         "company": get_legal_team()["company"],
         "users": users(),
         "ai": ai_settings.status(),
+        "demo_mode": settings.demo_mode,
     }
+
+
+@app.post("/api/demo/reset")
+def demo_reset() -> dict:
+    """Wipe the recording instance back to a fresh start. Refused outside demo mode."""
+    if not get_settings().demo_mode:
+        raise HTTPException(404, "Not found")
+    demo.reset()
+    return {"ok": True}
 
 
 def _ai_change(request: Request, fn, *args, **kwargs) -> dict:

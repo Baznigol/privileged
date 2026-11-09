@@ -187,6 +187,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env            # add API key(s)
 uvicorn app.main:app --reload   # http://localhost:8000
+scripts/demo.sh                 # recording instance on :8001, own database, starts empty (D-051)
 pytest
 python -m evals.run_evals                 # full pipeline
 python -m evals.run_evals --rules-only    # deterministic baseline
