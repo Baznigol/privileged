@@ -36,7 +36,9 @@ class SettingsError(ValueError):
 
 
 def _hint(key: str) -> dict:
-    return {"has_key": bool(key), "hint": key[-4:] if key else None}
+    # Online, not even the last four characters leave the server (D-052).
+    hint = key[-4:] if key and not get_settings().hosted else None
+    return {"has_key": bool(key), "hint": hint}
 
 
 def status() -> dict:

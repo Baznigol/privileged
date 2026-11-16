@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privileged · Create your password</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fdc'/%3E%3Ccircle cx='16' cy='9' r='3' fill='%23ef4444'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23eab308'/%3E%3Ccircle cx='16' cy='23' r='3' fill='%2322c55e'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("privileged.theme"); } catch (e) {}
+      var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="auth-body">
+  <main class="auth">
+    <form class="auth-card" id="form" novalidate hidden>
+      <h1 id="title">Create your account</h1>
+      <p class="auth-lead" id="lead">Choose a password. You'll use it with this email to sign in.</p>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" readonly>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required aria-describedby="hint">
+      <div class="auth-hint" id="hint">At least 12 characters. A short phrase is easier to remember than symbols.</div>
+      <label for="confirm">Type it again</label>
+      <input id="confirm" type="password" autocomplete="new-password" maxlength="200" required>
+      <button type="submit" id="go">Create account</button>
+      <div class="auth-error" id="error" role="alert"></div>
+      <div class="auth-foot">Your password is stored only as a salted hash. Every person, company and matter inside the demo is fictional.</div>
+    </form>
+    <div class="auth-card" id="bad" hidden>
+      <h1>This link doesn't work</h1>
+      <p class="auth-lead" id="bad-text">It may have expired (links last 7 days) or already been used. Ask the person who invited you for a new one.</p>
+      <p class="auth-note"><a href="/signin">Go to sign in</a></p>
+    </div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    // The link's secret is in the #fragment, which browsers never send to servers or in Referer headers.
+    // Take it out of the address bar at once, so it isn't left in history or a screenshot.
+    const token = decodeURIComponent(location.hash.slice(1));
+    history.replaceState(null, "", "/signup");
+    const bad = (text) => { if (text) $("bad-text").textContent = text; $("bad").hidden = false; };
+
+    (async () => {
+      if (!token) return bad("Open the full sign-up link you were sent. It ends with a long code after a # sign.");
+      try {
+        const r = await fetch("/api/account/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+        if (!r.ok) { const b = await r.json().catch(() => ({})); return bad(typeof b.detail === "string" ? b.detail : null); }
+        const info = await r.json();
+        $("email").value = info.email;
+        if (info.reset) { $("title").textContent = "Choose a new password"; $("lead").textContent = "Setting it signs you out everywhere else."; $("go").textContent = "Save password"; }
+        else $("title").textContent = `Welcome, ${info.name.split(" ")[0]}`;
+        $("form").hidden = false;
+        $("password").focus();
+      } catch (_) { bad("Couldn't reach the server. Check your connection and reload."); }
+    })();
+
+    $("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("error").textContent = "";
+      const pw = $("password").value;
+      if (pw.length < 12) { $("error").textContent = "Use at least 12 characters."; $("password").focus(); return; }
+      if (pw !== $("confirm").value) { $("error").textContent = "The two passwords don't match."; $("confirm").select(); return; }
+      $("go").disabled = true;
+      try {
+        const r = await fetch("/api/account/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, password: pw }) });
+        if (r.ok) { location.href = "/"; return; }
+        const b = await r.json().catch(() => ({}));
+        $("error").textContent = typeof b.detail === "string" ? b.detail : "That didn't work. Try again.";
+      } catch (_) { $("error").textContent = "Couldn't reach the server. Check your connection."; }
+      $("go").disabled = false;
+    });
+  </script>
+</body>
+</html>

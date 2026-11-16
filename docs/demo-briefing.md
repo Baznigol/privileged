@@ -43,7 +43,7 @@ Full script with exact clicks: [demo-script.md](demo-script.md).
 |---|---|---|
 | Open | Empty chat as Tom | "Here's a business user about to use an AI tool." |
 | 1 | Destination **Simulated consumer chatbot**. **Try an example → Counsel's advice email**. Watch the light turn **Blocked** as it fills. Press Send. | "It reads it the way counsel would: a lawyer wrote it, it's advice, it's marked. And this tool's terms let the provider disclose what you send, the fact that mattered in *Heppner*." Click **Options** to show the reasons, each quoting the words. |
-| 2 | In the "Not sent" line, **Use counsel workspace** → it sends, **Clear**. Note the badge top right: **Privileged · protected** (green). | "Same words, different destination. It doesn't just say no; it gives the safe way to do the work." |
+| 2 | In the "Not sent" line, **Use legal matter workspace** → it sends, **Clear**. Note the badge top right: **Privileged · protected** (green). | "Same words, different destination. It doesn't just say no; it gives the safe way to do the work." |
 | 3 | **New chat** → **Enterprise AI, no counsel direction** → same email → Send → **Ask a lawyer** (Dana Ruiz). Bottom left → click **Dana Ruiz** → password `page`. **Reviews** → open the request → matter **BW-COM-2026-031** → **Approve and send**. | "Confidential enterprise terms help, but without counsel's direction it's uncertain, so it asks. An employee can't confirm counsel direction; only an attorney can, in their own name, and it's logged." |
 | 4 | Back to the chat from step 2 → on the AI's reply, **Export → Team shared space** → **Blocked**. | "The AI's summary of counsel's advice inherits the privilege. Once a chat is privileged, everything derived from it is, until a lawyer releases it." |
 | 5 | **Privilege log** → **Export CSV**. | "Every decision is recorded with a fingerprint, never the text. And the rules are tested against 60 written scenarios." |
@@ -255,8 +255,8 @@ Answer honestly, in your own words. A good frame: you designed the legal logic, 
 | The light stays gray | Click in the message box and type a space; it checks as you type. |
 | "Ask a lawyer" doesn't appear | You're signed in as an attorney. Bottom left → **Sign out** (back to Tom). |
 | Approve isn't available on Reviews | You're Tom. Bottom left → click **Dana Ruiz** → password `page`. |
-| A local model replies with an error | Ollama may have stopped. Switch destination to **Counsel-directed workspace** and carry on. |
-| The "on this device" option is missing | Ollama isn't running, or no installed model loads. Use **Use counsel workspace**. |
+| A local model replies with an error | Ollama may have stopped. Switch destination to **Legal matter workspace** and carry on. |
+| The "on this device" option is missing | Ollama isn't running, or no installed model loads. Use **Use legal matter workspace**. |
 | Export shows nothing to export | Export from the AI's reply, not your own message. |
 | The page looks stale | Hard refresh (Cmd+Shift+R). |
 | "Can't reach the Privileged server" | The server stopped. Start it in your own terminal, where nothing will stop it: `.venv/bin/uvicorn app.main:app --port 8000`, then refresh. |

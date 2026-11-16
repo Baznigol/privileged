@@ -75,9 +75,14 @@ def unusable_models() -> list[str]:
     return list(_broken)
 
 
-def chat(model: str, history: list[Message], text: str, system: str) -> str:
+def chat_messages(history: list[Message], text: str, system: str) -> list[dict[str, str]]:
+    """The conversation in Ollama's /api/chat shape. Online the browser sends it (D-054)."""
     messages = [{"role": "system", "content": system}] if system else []
-    messages += [{"role": m.role, "content": m.text} for m in history] + [{"role": "user", "content": text}]
+    return messages + [{"role": m.role, "content": m.text} for m in history] + [{"role": "user", "content": text}]
+
+
+def chat(model: str, history: list[Message], text: str, system: str) -> str:
+    messages = chat_messages(history, text, system)
     body = json.dumps({"model": model, "messages": messages, "stream": False}).encode()
     req = urllib.request.Request(f"{base_url()}/api/chat", data=body, headers={"Content-Type": "application/json"})
     try:

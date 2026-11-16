@@ -9,16 +9,18 @@ from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import ai_settings, audit, demo, roster_admin, gate, reviews, taint
-from app.config import ROOT, get_legal_team, get_settings
-from app.destinations import all_destinations, get_destination, tier_for
+from app import access, accounts, ai_settings, audit, demo, roster_admin, gate, reviews, taint, workspace
+from app.config import ROOT, get_legal_team, get_settings, hosted_problems
+from app.destinations import LOCAL_PREFIX, all_destinations, get_destination, tier_for
 from app.models import (
     OVERRIDE_REASONS,
     Attestation,
     ContextRequest,
     RULE_DESCRIPTIONS,
     ChatRequest,
+    BrowserReply,
     ChatResponse,
+    LocalRequest,
     EvaluateRequest,
     ExportRequest,
     Level,
@@ -27,9 +29,14 @@ from app.models import (
     Session,
     Verdict,
 )
-from app.providers import model_label
+from app.providers import model_label, system_prompt
+from app.providers.ollama_provider import chat_messages
 from app.providers import reply as provider_reply
 from app.users import SESSION_COOKIE, current_user, require_attorney, sign_in, sign_out, users
+
+# Online (D-052), refuse to start with a setting that would be unsafe there.
+if _problems := hosted_problems(get_settings()):
+    raise RuntimeError("Not safe to run online:\n- " + "\n- ".join(_problems))
 
 app = FastAPI(title="Privileged")
 WEB_DIR = ROOT / "web"
@@ -42,6 +49,10 @@ async def revalidate_static(request, call_next):
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+# Added last, so it runs first: online, nothing else is reached without signing in.
+app.middleware("http")(access.gate)
 
 
 def _session_or_404(session_id: str) -> Session:
@@ -59,8 +70,14 @@ def _check_destination(destination_id: str) -> None:
 
 
 def _attorneys() -> list[str]:
-    """Attorneys who can attest today: current attorney role only (not legal staff, not former)."""
+    """Attorneys who can attest today: current attorney role only (not legal staff, not former).
+
+    Online (D-056), that's the people with an attorney account, never the fictional roster:
+    only a real, signed-in attorney confirms anything. The roster still drives the detector."""
     from app.detector.people import load_roster
+
+    if get_settings().hosted:
+        return [a["name"] for a in accounts.active_attorneys()]
 
     return [p.name for p in load_roster().people if (r := p.role_at(None)) and r.role == "attorney"]
 
@@ -151,8 +168,20 @@ class ReviewDecision(BaseModel):
 
 # ---- API ----
 
+def _visible_users(request: Request) -> list[dict]:
+    """Who the page may list. Locally: the demo roster, for switching. Online: only the
+    attorneys (for Ask a lawyer) and yourself; no emails, and no one else's account."""
+    if not get_settings().hosted:
+        return users()
+    me = current_user(request)
+    people = [{k: a[k] for k in ("name", "title", "role")} for a in accounts.active_attorneys()]
+    if me["role"] != "attorney":
+        people.append({k: me[k] for k in ("name", "title", "role")})
+    return people
+
+
 @app.get("/api/config")
-def config() -> dict:
+def config(request: Request) -> dict:
     settings = get_settings()
     return {
         "gate_mode": "full" if settings.llm_enabled else "rules_only",
@@ -162,9 +191,12 @@ def config() -> dict:
         "rules": RULE_DESCRIPTIONS,
         "override_reasons": OVERRIDE_REASONS,
         "company": get_legal_team()["company"],
-        "users": users(),
+        "users": _visible_users(request),
+        "hosted": settings.hosted,
         "ai": ai_settings.status(),
         "demo_mode": settings.demo_mode,
+        # Online, models on the visitor's computer are reached by their browser (D-054).
+        "local_models": "browser" if settings.hosted else "server",
     }
 
 
@@ -177,8 +209,15 @@ def demo_reset() -> dict:
     return {"ok": True}
 
 
+def _refuse_online(what: str) -> None:
+    """Online (D-052), keys, models and the roster are managed on the server, not from the browser."""
+    if get_settings().hosted:
+        raise HTTPException(403, f"In the online version, {what} are managed on the server.")
+
+
 def _ai_change(request: Request, fn, *args, **kwargs) -> dict:
     """Every AI-settings change: attorneys only, and a clear message when a value is refused."""
+    _refuse_online("AI keys and models")
     require_attorney(current_user(request), "change the AI model settings")
     try:
         return fn(*args, **kwargs)
@@ -346,6 +385,14 @@ def _process_chat(req: ChatRequest, user: dict) -> ChatResponse:
                        light=verdict.light.value, text=req.text, reason=OVERRIDE_REASONS.get(req.override_reason, req.override_reason))
 
     dest = get_destination(req.destination_id)
+    if dest.type == "local" and get_settings().hosted:
+        # Online (D-054): the visitor's own model answers, in their browser. The server has made
+        # the decision; it hands back the prompt and records the reply when the browser posts it.
+        local = LocalRequest(model=dest.model, messages=chat_messages(session.messages, req.text, system_prompt(session.context)))
+        taint.add_message(session.id, "user", req.text, req.destination_id, verdict.privilege_level)
+        verdict.session_taint = taint.get_session(session.id).taint
+        return ChatResponse(verdict=verdict, sent=True, action_taken=action, attestation_error=attestation_error,
+                            reply_mode="browser", local_request=local)
     answer = provider_reply(session.messages, req.text, dest, session.context, model=req.model, effort=req.effort)
     taint.add_message(session.id, "user", req.text, req.destination_id, verdict.privilege_level)
     taint.add_message(session.id, "assistant", answer, req.destination_id, Level.none)
@@ -358,6 +405,109 @@ def chat(req: ChatRequest, request: Request) -> ChatResponse:
     return _process_chat(req, current_user(request))
 
 
+@app.post("/api/sessions/{session_id}/reply")
+def browser_reply(session_id: str, req: BrowserReply) -> Session:
+    """Online (D-054): record the answer the visitor's own model gave. Accepted only for a local
+    model, and only to close the turn the gate just allowed: one reply per user message. It is
+    stored like any reply, so it inherits the chat's taint (TT-01). Scores never come from here."""
+    if not get_settings().hosted:
+        raise HTTPException(404, "Not found")
+    session = _session_or_404(session_id)
+    if not req.destination_id.startswith(LOCAL_PREFIX):
+        raise HTTPException(409, "Only a model on your computer replies from the browser.")
+    _check_destination(req.destination_id)
+    last = session.messages[-1] if session.messages else None
+    if last is None or last.role != "user" or last.destination_id != req.destination_id:
+        raise HTTPException(409, "There's no message waiting for this model's reply.")
+    taint.add_message(session.id, "assistant", req.text, req.destination_id, Level.none)
+    return taint.get_session(session.id)
+
+
+class SignInRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class SignUpRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class LinkRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+def _online_only() -> None:
+    if not get_settings().hosted:
+        raise HTTPException(404, "Not found")
+
+
+def _set_account_cookie(response: Response, token: str) -> None:
+    # HttpOnly: page scripts can't read it. Secure: HTTPS only. SameSite=Lax: other sites can't send it.
+    response.set_cookie(access.ACCOUNT_COOKIE, token, httponly=True, secure=True, samesite="lax",
+                        max_age=accounts.SESSION_DAYS * 24 * 3600, path="/")
+
+
+@app.get("/signin")
+def signin_page() -> FileResponse:
+    _online_only()
+    return FileResponse(WEB_DIR / "signin.html")
+
+
+@app.get("/signup")
+def signup_page() -> FileResponse:
+    _online_only()
+    return FileResponse(WEB_DIR / "signup.html")
+
+
+@app.post("/api/account/signin")
+def account_signin(req: SignInRequest, request: Request, response: Response) -> dict:
+    """Online only (D-056): email and password → a 14-day sign-in cookie."""
+    _online_only()
+    access.check_attempts(request, req.email)
+    try:
+        account, token = accounts.sign_in(req.email, req.password, ip=access.client_ip(request))
+    except accounts.AccountError as exc:
+        access.record_failure(request, req.email)
+        raise HTTPException(401, str(exc))
+    _set_account_cookie(response, token)
+    return account
+
+
+@app.post("/api/account/link")
+def account_link(req: LinkRequest, request: Request) -> dict:
+    """Online only: what the sign-up page shows for a link (the email it's for)."""
+    _online_only()
+    access.check_attempts(request)
+    info = accounts.link_info(req.token)
+    if info is None:
+        access.record_failure(request)
+        raise HTTPException(404, "This sign-up link has expired or was already used. Ask for a new one.")
+    return info
+
+
+@app.post("/api/account/signup")
+def account_signup(req: SignUpRequest, request: Request, response: Response) -> dict:
+    """Online only: choose a password from a one-time sign-up link; signs you in."""
+    _online_only()
+    access.check_attempts(request)
+    try:
+        account, token = accounts.complete_signup(req.token, req.password, ip=access.client_ip(request))
+    except accounts.AccountError as exc:
+        access.record_failure(request)
+        raise HTTPException(400, str(exc))
+    _set_account_cookie(response, token)
+    return account
+
+
+@app.post("/api/account/signout")
+def account_signout(request: Request, response: Response) -> dict:
+    _online_only()
+    accounts.sign_out(request.cookies.get(access.ACCOUNT_COOKIE), ip=access.client_ip(request))
+    response.delete_cookie(access.ACCOUNT_COOKIE, path="/")
+    return {"ok": True}
+
+
 @app.get("/api/me")
 def me(request: Request) -> dict:
     return current_user(request)
@@ -365,14 +515,21 @@ def me(request: Request) -> dict:
 
 @app.post("/api/login")
 def login(req: LoginRequest, response: Response) -> dict:
+    """Local demo only: switch to someone on the roster with the shared demo password."""
+    if get_settings().hosted:
+        raise HTTPException(404, "Not found")  # online, everyone is only themselves (D-056)
     user, token = sign_in(req.login, req.password)
     # HttpOnly: page scripts can't read it. SameSite=Lax: other sites can't send it with their requests.
-    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=12 * 3600, path="/")
+    # Secure online: the cookie travels over HTTPS only.
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=12 * 3600, path="/",
+                        secure=get_settings().hosted)
     return user
 
 
 @app.post("/api/logout")
 def logout(request: Request, response: Response) -> dict:
+    if get_settings().hosted:
+        raise HTTPException(404, "Not found")
     sign_out(request.cookies.get(SESSION_COOKIE))
     response.delete_cookie(SESSION_COOKIE, path="/")
     return {"ok": True}
@@ -385,6 +542,7 @@ def list_people() -> list[dict]:
 
 @app.post("/api/people")
 def add_person(req: PersonCreate, request: Request) -> dict:
+    _refuse_online("the people on the roster")
     require_attorney(current_user(request), "add people to the roster")
     try:
         return roster_admin.add_person(**req.model_dump())
@@ -394,6 +552,7 @@ def add_person(req: PersonCreate, request: Request) -> dict:
 
 @app.post("/api/people/leave")
 def person_left(req: PersonLeave, request: Request) -> dict:
+    _refuse_online("the people on the roster")
     user = current_user(request)
     require_attorney(user, "change the roster")
     try:
@@ -432,11 +591,22 @@ def decide_review(review_id: int, req: ReviewDecision, request: Request) -> dict
     user = current_user(request)
     require_attorney(user, "decide reviews")
     try:
-        item = reviews.get(review_id)
+        item = reviews.get(review_id, any_workspace=True)
     except KeyError:
         raise HTTPException(404, "Unknown review")
     if item["status"] != "pending":
         raise HTTPException(409, "Already decided")
+    # Online, the request may come from another account: act on that person's chat, and log it
+    # in their privilege log (D-056). Locally there are no workspaces and this changes nothing.
+    token = workspace.set_current(item["owner"]) if get_settings().hosted else None
+    try:
+        return _decide(review_id, item, req, user)
+    finally:
+        if token is not None:
+            workspace.reset_current(token)
+
+
+def _decide(review_id: int, item: dict, req: ReviewDecision, user: dict) -> dict:
     result = None
     if req.decision == "approve" and item["kind"] in ("message", "release"):
         if not req.matter_id or (err := _validate_attestation(user["name"], req.matter_id)):

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from app.config import get_settings
 from app.db import connect
+from app import workspace
 from app.models import ContextItem, Level, Message, Session
 
 
@@ -25,12 +26,14 @@ def _now() -> str:
 
 def create_session(title: str = "New chat") -> Session:
     sid = uuid.uuid4().hex[:12]
-    _db().execute("INSERT INTO sessions (id, title, created_at) VALUES (?, ?, ?)", (sid, title, _now()))
+    _db().execute("INSERT INTO sessions (id, title, created_at, owner) VALUES (?, ?, ?, ?)",
+                  (sid, title, _now(), workspace.current()))
     return get_session(sid)
 
 
 def get_session(session_id: str) -> Session:
-    row = _db().execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    cond, params = workspace.where()  # online, another person's chat is "not found"
+    row = _db().execute(f"SELECT * FROM sessions WHERE id = ? AND {cond}", (session_id, *params)).fetchone()
     if row is None:
         raise KeyError(session_id)
     messages = [
@@ -56,7 +59,8 @@ def get_session(session_id: str) -> Session:
 
 def list_sessions() -> list[Session]:
     backfill_safe_titles()
-    rows = _db().execute("SELECT id FROM sessions ORDER BY created_at DESC").fetchall()
+    cond, params = workspace.where()
+    rows = _db().execute(f"SELECT id FROM sessions WHERE {cond} ORDER BY created_at DESC", params).fetchall()
     return [get_session(r["id"]) for r in rows]
 
 
@@ -95,7 +99,8 @@ def refresh_safe_title(session_id: str) -> None:
 
 def backfill_safe_titles() -> None:
     """Older privileged chats get a description the first time the list is loaded."""
-    rows = _db().execute("SELECT id FROM sessions WHERE taint != 'none' AND safe_title IS NULL").fetchall()
+    cond, params = workspace.where()
+    rows = _db().execute(f"SELECT id FROM sessions WHERE taint != 'none' AND safe_title IS NULL AND {cond}", params).fetchall()
     for r in rows:
         refresh_safe_title(r["id"])
 

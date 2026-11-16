@@ -57,6 +57,32 @@ CREATE TABLE IF NOT EXISTS reviews (
     note TEXT,
     decided_at TEXT
 );
+CREATE TABLE IF NOT EXISTS accounts (       -- online only (D-056): the people Richard has let in
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,                  -- 'attorney' | 'employee'
+    status TEXT NOT NULL,                -- 'invited' (no password yet) | 'active' | 'disabled'
+    password_hash TEXT,                  -- scrypt; the password itself is never stored
+    setup_sha256 TEXT,                   -- fingerprint of the one-time sign-up link
+    setup_expires TEXT,
+    created_at TEXT NOT NULL,
+    activated_at TEXT,
+    last_seen TEXT
+);
+CREATE TABLE IF NOT EXISTS account_sessions (
+    token_sha256 TEXT PRIMARY KEY,       -- fingerprint of the sign-in cookie
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS account_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    account_id TEXT,
+    email TEXT,
+    event TEXT NOT NULL,                 -- 'account_added' | 'signed_in' | 'sign_in_failed' | 'signed_out' | ...
+    ip TEXT
+);
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp TEXT NOT NULL,
@@ -107,6 +133,10 @@ def connect(path: Path) -> sqlite3.Connection:
                 scols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
                 if "safe_title" not in scols:
                     conn.execute("ALTER TABLE sessions ADD COLUMN safe_title TEXT")
+                # Hosted mode (D-052, D-056): each person's rows carry their account ID. NULL locally.
+                for table in ("sessions", "reviews", "audit_log"):
+                    if "owner" not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN owner TEXT")
                 _ready.add(path)
         conns[path] = conn
     return conn

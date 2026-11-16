@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from app.config import get_destinations_raw
+import re
+
+from app.config import get_destinations_raw, get_settings
 from app.models import Destination, Tier
 
 PROTECTED_AUDIENCES = {"privileged_circle", "need_to_know_internal"}
@@ -16,10 +18,16 @@ def load_destinations() -> dict[str, Destination]:
     return {d["id"]: Destination(**d) for d in get_destinations_raw()}
 
 
-def local_destination(model: str) -> Destination:
-    """A model running on this device through Ollama: nothing is sent to anyone (D-019)."""
+# Ollama model names: letters, digits and . _ : / - (e.g. "qwen3.5:9b", "library/llama3.2:latest").
+LOCAL_MODEL_NAME = re.compile(r"^[A-Za-z0-9._:/-]{1,100}$")
+
+
+def local_destination(model: str, *, on_your_computer: bool = False) -> Destination:
+    """A model running on the user's own machine through Ollama: nothing is sent to anyone (D-019).
+    Online (D-054) it runs on the visitor's computer, reached by their browser, never by this server."""
+    where = "on your computer" if on_your_computer else "on this device"
     return Destination(
-        id=f"{LOCAL_PREFIX}{model}", label=f"{model} · on this device", type="local", model=model,
+        id=f"{LOCAL_PREFIX}{model}", label=f"{model} · {where}", type="local", model=model,
         contractual_confidentiality=True, retention_days=0, audience="privileged_circle",
         counsel_direction=False, trains_on_inputs=False, provider_may_disclose=False,
     )
@@ -30,6 +38,8 @@ def all_destinations() -> dict[str, Destination]:
     from app.providers.ollama_provider import list_models
 
     out = dict(load_destinations())
+    if get_settings().hosted:
+        return out  # online there is no "this device" (D-052)
     for m in list_models():
         d = local_destination(m["name"])
         out[d.id] = d
@@ -38,7 +48,11 @@ def all_destinations() -> dict[str, Destination]:
 
 def get_destination(destination_id: str) -> Destination:
     if destination_id.startswith(LOCAL_PREFIX):
-        return local_destination(destination_id[len(LOCAL_PREFIX):])
+        model = destination_id[len(LOCAL_PREFIX):]
+        if not LOCAL_MODEL_NAME.match(model):
+            raise KeyError(f"Unknown destination: {destination_id}")
+        # Online the browser runs it on the visitor's computer (D-054); the server never calls it.
+        return local_destination(model, on_your_computer=get_settings().hosted)
     destinations = load_destinations()
     if destination_id not in destinations:
         raise KeyError(f"Unknown destination: {destination_id}")

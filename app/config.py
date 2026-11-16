@@ -43,6 +43,7 @@ class Settings:
     audit_raw_text_debug: bool
     db_path: Path
     demo_mode: bool         # the recording instance (scripts/demo.sh): allows a one-call reset
+    hosted: bool            # online (D-052, D-056): own accounts, hardened, per-account workspaces
 
     @property
     def llm_enabled(self) -> bool:
@@ -72,7 +73,24 @@ def get_settings() -> Settings:
         audit_raw_text_debug=os.environ.get("AUDIT_RAW_TEXT_DEBUG", "false").lower() == "true",
         db_path=Path(os.environ.get("PP_DB_PATH", ROOT / "privilege_perimeter.db")),
         demo_mode=os.environ.get("DEMO_MODE", "false").lower() == "true",
+        hosted=os.environ.get("HOSTED", "false").lower() == "true",
     )
+
+
+def hosted_problems(settings: Settings) -> list[str]:
+    """Why this configuration must not run online (D-052). Empty when it is safe, or when not hosted."""
+    if not settings.hosted:
+        return []
+    problems = []
+    if settings.auth_mode != "password":
+        problems.append("AUTH_MODE must be 'password': the test-only X-User header would let anyone claim any identity.")
+    if settings.demo_mode:
+        problems.append("DEMO_MODE must be off: it allows wiping the database with one request.")
+    if settings.audit_raw_text_debug:
+        problems.append("AUDIT_RAW_TEXT_DEBUG must be off: the privilege log stores hashes, never text.")
+    if settings.classifier_provider == "ollama":
+        problems.append("CLASSIFIER_PROVIDER can't be 'ollama' online: there is no local model on the server.")
+    return problems
 
 
 def _load_yaml(name: str) -> Any:

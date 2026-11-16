@@ -26,7 +26,7 @@
   # expected tier: partial (becomes protected after a counsel attestation)
 
 - id: counsel_workspace
-  label: "Counsel-directed workspace"
+  label: "Legal matter workspace"  # counsel-directed AI use for one matter (KV-01); renamed in D-055
   type: enterprise
   contractual_confidentiality: true
   retention_days: 0

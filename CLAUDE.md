@@ -60,7 +60,7 @@ Each AI destination is defined in `config/destinations.yaml`:
 
 ```yaml
 - id: counsel_workspace
-  label: "Counsel-directed workspace"
+  label: "Legal matter workspace"
   type: enterprise            # enterprise | consumer | shared_workspace
   contractual_confidentiality: true
   retention_days: 0
@@ -79,7 +79,7 @@ Each AI destination is defined in `config/destinations.yaml`:
 
 **Local models (D-019).** Models installed in Ollama on this machine (`OLLAMA_URL`, localhost only) appear as `local:<model>` destinations of type `local`, tier **protected**: the content is not disclosed to anyone. `TODO(legal)`: confirm on-device processing needs no counsel direction to count as protected.
 
-The demo ships four profiles: **Simulated consumer chatbot** (exposed), **Enterprise AI, no counsel direction** (partial), **Counsel-directed workspace** (protected), and **Team shared space** (shared_workspace, broad_internal → exposed, used as the export target in the taint demo).
+The demo ships four profiles: **Simulated consumer chatbot** (exposed), **Enterprise AI, no counsel direction** (partial), **Legal matter workspace** (protected; counsel directs the AI use for one matter, D-055), and **Team shared space** (shared_workspace, broad_internal → exposed, used as the export target in the taint demo).
 
 ### 3. Decision matrix
 
@@ -105,12 +105,12 @@ The demo ships four profiles: **Simulated consumer chatbot** (exposed), **Enterp
 - 🟢 **Green:** send and log.
 - 🟡 **Yellow:** hold until the user picks one (D-014: Yellow informs and records; it does not block):
   - (a) **Attest counsel direction:** attorney (roster only) + matter ID. Sets `counsel_direction=true` for the session, upgrading a *partial* destination to protected. Not offered at exposed destinations, where it can't help.
-  - (a′) **Switch to the Counsel-directed workspace** (offered instead of (a) at exposed destinations).
+  - (a′) **Switch to the Legal matter workspace** (offered instead of (a) at exposed destinations).
   - (b) **Send anyway** with a reason from a fixed list; logged as `override_sent` with `override_reason`.
   - (c) **Apply the suggested redaction** (offered only when something useful remains), which triggers a re-evaluation.
   - (d) **Cancel.**
   The choice is logged.
-- 🔴 **Red:** hard block; "Send anyway" is never available. Offer "Move to Counsel-directed workspace" and, when useful, a redaction preview; the redacted text is re-evaluated and can proceed only if it comes back Green or Yellow. Logged.
+- 🔴 **Red:** hard block; "Send anyway" is never available. Offer "Move to Legal matter workspace" and, when useful, a redaction preview; the redacted text is re-evaluated and can proceed only if it comes back Green or Yellow. Logged.
 
 Every verdict includes an explanation of at most 3 sentences, citing rule IDs and highlighting the evidence spans.
 
@@ -188,6 +188,7 @@ pip install -e ".[dev]"
 cp .env.example .env            # add API key(s)
 uvicorn app.main:app --reload   # http://localhost:8000
 scripts/demo.sh                 # recording instance on :8001, own database, starts empty (D-051)
+fly deploy                      # the online version, own accounts by email allowlist (D-052, D-056); steps in docs/deploy.md
 pytest
 python -m evals.run_evals                 # full pipeline
 python -m evals.run_evals --rules-only    # deterministic baseline
@@ -337,14 +338,14 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 
 **Demo script outline:**
 1. Business user pastes counsel's advice into the simulated consumer chatbot → **Red**, with the Why drawer citing WV-01.
-2. Switch to the counsel-directed workspace → **Green**.
+2. Switch to the legal matter workspace → **Green**.
 3. Enterprise AI without counsel direction → **Yellow** → attest attorney + matter ID → proceeds.
 4. Ask the AI to summarize, then export the summary to the Team shared space → **Red** via taint.
 5. Show the eval report and the privilege log export.
 
 ## Roles and settings (D-028, D-029)
 
-- **Roles and sign-in (D-038):** attorney (current roster role `attorney`) vs. employee. The app opens as the default employee account (Tom Becker); switching to anyone else in the bottom-left menu takes one shared demo password (`DEMO_PASSWORD`), which sets an HttpOnly session cookie (tests use `AUTH_MODE=header` with `X-User`). Demo-ready, not production: Richard will say when to productionize. The server enforces every rule. Only an attorney confirms counsel direction or releases a chat, in their own name. Employees use **Ask a lawyer**; requests land on the **Reviews** page (`/api/reviews`, `/api/reviews/{id}/decide`). Employee overrides on Yellow are queued for review afterwards.
+- **Roles and sign-in (D-038):** attorney (current roster role `attorney`) vs. employee. The app opens as the default employee account (Tom Becker); switching to anyone else in the bottom-left menu takes one shared demo password (`DEMO_PASSWORD`), which sets an HttpOnly session cookie (tests use `AUTH_MODE=header` with `X-User`). Demo-ready, not production: Richard will say when to productionize. **Online (D-056)** none of this applies: each person has their own account (email allowlist, one-time sign-up link, password; `python -m app.accounts`), is only themselves, and gets the role Richard assigns; sign-ins are logged in `account_events`. The server enforces every rule. Only an attorney confirms counsel direction or releases a chat, in their own name. Employees use **Ask a lawyer**; requests land on the **Reviews** page (`/api/reviews`, `/api/reviews/{id}/decide`). Employee overrides on Yellow are queued for review afterwards.
 - **People (D-037):** attorneys add people (attorney, outside counsel, legal staff, employee) and mark departures from the bottom-left menu; additions live in git-ignored `config/roster_local.yaml`, merged into the roster, and count in the privilege check at once.
 - **AI models dialog:** Claude, ChatGPT (OpenAI) and Ollama. Keys go to `.env` only, never back to the browser. ChatGPT answers chats only; the privilege check uses the rules plus Claude. Attorney-only (`/api/settings/ai/...`).
 

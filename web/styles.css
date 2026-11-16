@@ -767,6 +767,8 @@ button.user-row:hover, button.user-row[aria-expanded="true"] { background: var(-
    block for the fixed-position model menu and pushes the menu out of place. */
 .provider-body { padding: 0 14px 14px 32px; display: flex; flex-direction: column; gap: 10px; animation: fade-in 200ms var(--ease-out); }
 .provider-does, .provider-models { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.provider-steps { margin: 0; padding-left: 20px; font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+.provider-steps code, .provider-models code { font-size: 12.5px; word-break: break-all; }
 .provider-body input[type="password"] { font-family: var(--mono); letter-spacing: 0.02em; }
 .provider-actions { display: flex; align-items: center; gap: 8px; }
 .provider-actions .grow { flex: 1; }
@@ -1682,3 +1684,117 @@ html[data-theme="dark"] .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .faq details p { margin: 0; padding: 0 52px 24px 4px; max-width: 64ch; font-size: 15px; line-height: 1.65; letter-spacing: -0.003em; color: var(--g700); text-wrap: pretty; }
 .faq details p b { color: var(--text); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .faq summary::after { transition: none; } }
+
+/* =====================================================================
+   Blocked line (D-053): one quiet line attached to the top of the composer, after beUI's
+   Animated Alert (faint tint, icon, fast fade). Details live behind "Why?".
+   ===================================================================== */
+.gate-panel { --bc-line: color-mix(in srgb, var(--red) 28%, var(--border));
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; margin-bottom: 0; font-size: 14px;
+  border: 1px solid var(--bc-line); border-bottom: 0; border-radius: 14px 14px 0 0;
+  background: color-mix(in srgb, var(--red) 4%, var(--surface));
+  animation: bc-in 160ms var(--ease-out) both; }
+.gate-panel > * { animation: none; }
+.gate-panel.leaving { animation: bc-out 120ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+@keyframes bc-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes bc-out { to { opacity: 0; } }
+.bc-icon { flex: none; display: grid; place-items: center; color: var(--red); }
+.bc-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.bc-title { flex: 1; min-width: 0; margin: 0; color: var(--muted); line-height: 1.4; }
+.bc-title b { color: var(--red); font-weight: 600; }
+.gate-panel .bc-close { margin: 0; flex: none; }
+.composer-wrap.blocked .composer { border-color: color-mix(in srgb, var(--red) 28%, var(--border));
+  border-top-left-radius: 0; border-top-right-radius: 0; }
+@media (max-width: 760px) {
+  .gate-panel { flex-wrap: wrap; }
+  .bc-title { flex-basis: calc(100% - 66px); }
+  .gate-panel .bc-close { order: 1; }
+  .gate-panel .btn { order: 2; }
+  .gate-panel .btn.primary { margin-left: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .gate-panel, .gate-panel.leaving { animation: none; } }
+
+/* Tour example placeholder: a quiet shimmer in the shape of a card, not a "Loading" label. */
+.demo-skeleton { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.demo-skeleton i { display: block; height: 12px; border-radius: 6px;
+  background: linear-gradient(90deg, var(--g100) 0%, var(--g200) 40%, var(--g100) 80%) 0 0 / 250% 100%;
+  animation: skel 1.1s linear infinite; }
+.demo-skeleton i:nth-child(1) { width: 45%; } .demo-skeleton i:nth-child(2) { width: 90%; } .demo-skeleton i:nth-child(3) { width: 70%; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { .demo-skeleton i { animation: none; } }
+
+/* Review needed window: one line up top, the full reasoning behind "Why?". */
+.modal-expl .modal-why { margin-top: 4px; }
+.modal-why summary { display: inline; cursor: pointer; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+.modal-why summary::-webkit-details-marker { display: none; }
+.modal-why[open] summary { color: var(--text); }
+.modal-why p { margin: 6px 0 0; color: var(--muted); font-size: 13.5px; animation: bc-in 160ms var(--ease-out); }
+
+/* Export result (D-053): one line in the thread, same shape as the blocked line. A checking
+   state appears the moment Export is clicked. */
+.notice.xc { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 12px; font-size: 14px;
+  border: 1px solid var(--border); background: var(--surface); box-shadow: none; animation: bc-in 160ms var(--ease-out) both; }
+.notice.xc.red { border-color: color-mix(in srgb, var(--red) 28%, var(--border)); background: color-mix(in srgb, var(--red) 4%, var(--surface)); }
+.notice.xc.yellow { border-color: color-mix(in srgb, var(--yellow) 30%, var(--border)); background: color-mix(in srgb, var(--yellow) 5%, var(--surface)); }
+.xc-icon { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted); }
+.notice.xc.red .xc-icon { color: var(--red); } .notice.xc.yellow .xc-icon { color: var(--yellow); } .notice.xc.green .xc-icon { color: var(--green); }
+.xc-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.xc-spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--g200); border-top-color: var(--g600); animation: try-spin 700ms linear infinite; }
+.xc-text { flex: 1; min-width: 0; margin: 0; color: var(--muted); line-height: 1.4; }
+.xc-text b { color: var(--text); font-weight: 600; }
+.notice.xc.red .xc-text b { color: var(--red); }
+@media (prefers-reduced-motion: reduce) { .notice.xc { animation: none; } .xc-spin { animation: none; } }
+
+/* =====================================================================
+   Snappier motion (D-053): entrances finish in about 200 ms, without blur, and
+   pages slide in a few pixels. Buttons press in again (beUI's press scale).
+   ===================================================================== */
+@keyframes snap-in { from { opacity: 0; transform: translateY(4px); } }
+.empty-state { animation: snap-in 220ms var(--ease-out); }
+.setup { animation: snap-in 220ms var(--ease-out) 40ms both; }
+.empty-links { animation: fade-in 220ms var(--ease-out) 80ms both; }
+.notice:not(.xc) { animation: snap-in 220ms var(--ease-out) both; }
+.page-view, .learn-view { animation: snap-in 180ms var(--ease-out); }
+.learn .doc > .reveal { transition-duration: 280ms; transform: translateY(8px); }
+.td-stage > * { filter: none; transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out); }
+.tour-bar span { transition-duration: 260ms; }
+.btn:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.96); transition: transform 80ms; }
+@media (prefers-reduced-motion: reduce) {
+  .empty-state, .setup, .empty-links, .notice, .page-view, .learn-view { animation: none; }
+  .btn:active:not(:disabled) { transform: none; }
+}
+
+/* Legal matter workspace examples (D-055): what fits and what doesn't. */
+.uh-fit-h { margin: 10px 0 4px; font-weight: 600; color: var(--text); font-size: 13.5px; }
+.uh-fit { margin: 0; padding-left: 18px; }
+.uh-fit li { margin: 3px 0; }
+.uh-fit.not li::marker { color: var(--faint); }
+
+/* ---------- sign-in and sign-up pages (online only, D-056) ---------- */
+html:has(body.auth-body), body.auth-body { height: auto; min-height: 100%; overflow: auto; }
+body.auth-body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; box-sizing: border-box; }
+.auth-card { width: 100%; max-width: 380px; }
+.auth-card[hidden] { display: none; }
+.auth h1 { font-family: var(--serif); font-weight: 500; font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
+.auth-lead { color: var(--muted); font-size: 14.5px; line-height: 1.55; margin: 0 0 22px; }
+.auth label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; color: var(--text-2); }
+.auth input {
+  width: 100%; box-sizing: border-box; font: 400 15px/1.3 var(--font);
+  padding: 11px 13px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text);
+}
+.auth input[readonly] { background: transparent; color: var(--muted); }
+.auth input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.auth-hint { font-size: 12.5px; color: var(--faint); margin-top: 6px; }
+.auth button {
+  margin-top: 20px; width: 100%; padding: 12px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--bg); font: 600 15px var(--font);
+}
+.auth button:hover { background: var(--accent-hover); }
+.auth button:disabled { opacity: 0.6; cursor: default; }
+.auth-error { min-height: 20px; margin-top: 12px; color: var(--red); font-size: 13.5px; }
+.auth-note { font-size: 13.5px; color: var(--muted); line-height: 1.5; margin: 4px 0 0; }
+.auth-note a { color: var(--text); }
+.auth-foot { margin-top: 28px; font-size: 12.5px; color: var(--faint); line-height: 1.5; }
+.hv-note { margin: -4px 0 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px; line-height: 1.5; color: var(--muted); max-width: 760px; }
+.hv-note[hidden] { display: none; }

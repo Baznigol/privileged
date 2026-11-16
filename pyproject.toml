@@ -9,6 +9,7 @@ dependencies = [
     "pydantic>=2",
     "pyyaml",
     "anthropic>=1.17,<2",
+    "httpx",  # ai_settings checks OpenAI keys with it
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,19 @@
+# Never ship secrets, local data or dev clutter in the image.
+.env
+.env.*
+*.db
+*.db-*
+demo_roster_local.yaml
+config/roster_local.yaml
+.venv/
+.git/
+**/__pycache__/
+*.egg-info/
+.pytest_cache/
+.claude/
+tests/
+docs/
+evals/reports/
+scripts/
+.firecrawl/
+.DS_Store

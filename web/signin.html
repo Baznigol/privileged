@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privileged · Sign in</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fdc'/%3E%3Ccircle cx='16' cy='9' r='3' fill='%23ef4444'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23eab308'/%3E%3Ccircle cx='16' cy='23' r='3' fill='%2322c55e'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("privileged.theme"); } catch (e) {}
+      var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="auth-body">
+  <main class="auth">
+    <form class="auth-card" id="form" novalidate>
+      <h1>Privileged</h1>
+      <p class="auth-lead">A privilege gate for AI tools. Sign in with the email you were invited with.</p>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" spellcheck="false" maxlength="200" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" maxlength="200" required>
+      <button type="submit" id="go">Sign in</button>
+      <div class="auth-error" id="error" role="alert"></div>
+      <p class="auth-note">New here, or forgot your password? Use the sign-up link you were sent, or ask for a new one.</p>
+      <div class="auth-foot">Access is by invitation. Every person, company and matter inside the demo is fictional. Risk triage, not legal advice.</div>
+    </form>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    $("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("error").textContent = "";
+      if (!$("email").value.trim() || !$("password").value) { $("error").textContent = "Enter your email and password."; return; }
+      $("go").disabled = true;
+      try {
+        const r = await fetch("/api/account/signin", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value }),
+        });
+        if (r.ok) { location.href = "/"; return; }
+        const body = await r.json().catch(() => ({}));
+        $("error").textContent = typeof body.detail === "string" ? body.detail : "That didn't work. Try again.";
+        $("password").select();
+      } catch (_) {
+        $("error").textContent = "Couldn't reach the server. Check your connection.";
+      }
+      $("go").disabled = false;
+    });
+  </script>
+</body>
+</html>

@@ -46,7 +46,7 @@ The full legal spec is in [`docs/rulebook.md`](docs/rulebook.md); every design c
 
 - **Live light in the composer** as you type, with the reason and the quoted evidence in a side panel.
 - **Fixes, not just blocks:**
-  - send it to a counsel-directed workspace;
+  - send it to a legal matter workspace (where counsel directs the AI use for one matter);
   - send it to a model on your own computer;
   - start a fresh chat;
   - send it without the privileged parts.
@@ -76,7 +76,7 @@ cp .env.example .env                       # optional: add ANTHROPIC_API_KEY / O
 
 With no API key the app runs fully offline: the privilege check uses the rules, and chat replies are simulated (or come from a local Ollama model if you pick one).
 
-**Demo accounts.** The app opens as **Tom Becker**, an employee. To act as someone else, such as **Dana Ruiz** (an attorney), click their name in the menu at the bottom left and enter the shared demo password **`page`** (`DEMO_PASSWORD` in `.env`). **Sign out** returns you to Tom. This stands in for company sign-in; it is not production authentication.
+**Demo accounts.** The app opens as **Tom Becker**, an employee. To act as someone else, such as **Dana Ruiz** (an attorney), click their name in the menu at the bottom left and enter the shared demo password **`page`** (`DEMO_PASSWORD` in `.env`). **Sign out** returns you to Tom. This stands in for company sign-in; it is not production authentication. The online version works differently: each person has their own account, added by email, with their own password and a fixed role (`docs/deploy.md`, D-056).
 
 **Try it:** open **Guided tour** (ten short steps with live examples, each with a one-sentence version to say aloud), then **Example cases**, and press **Try it** on any case. **How it works** explains the whole thing in plain English, with answers to common questions.
 

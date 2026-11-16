@@ -31,6 +31,8 @@ const state = {
   user: null,         // { name, title, role: "attorney" | "employee" }
 };
 const isAttorney = () => state.user?.role === "attorney";
+// Online (D-056): everyone has their own account and is only themselves. No switching, no roster edits.
+const isHosted = () => !!state.config?.hosted;
 
 // ---------- helpers ----------
 
@@ -48,6 +50,8 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch (_) { /* not JSON */ }
+    // Online (D-056): an expired sign-in, or a removed account, goes back to the sign-in page.
+    if (res.status === 401 && detail === "Sign in first.") location.href = "/signin";
     throw new Error(typeof detail === "string" ? detail : "Request failed");
   }
   return res.json();
@@ -474,6 +478,14 @@ function toggleExportMenu(container, text) {
 }
 
 async function doExport(targetId, text) {
+  const dest = destById(targetId) || { label: targetId };
+  // Show the card at once, in a checking state, so the click always gets an answer (D-053).
+  const notice = el("div", { class: "notice xc checking", role: "status" },
+    el("span", { class: "xc-icon", "aria-hidden": "true" }, el("span", { class: "xc-spin" })),
+    el("p", { class: "xc-text" }, el("b", {}, `Export to ${dest.label}`), el("span", {}, " · checking…")));
+  $("#thread").append(notice);
+  $("#chat-view").classList.remove("is-empty");
+  scrollToEnd();
   try {
     if (!text) {
       const replies = (state.session.messages || []).filter((m) => m.role === "assistant");
@@ -482,25 +494,19 @@ async function doExport(targetId, text) {
     const res = await api(`/api/sessions/${state.session.id}/export`, { method: "POST", body: { target_destination_id: targetId, text } });
     const v = res.verdict;
     showVerdict(v, text);
-    const dest = destById(targetId);
-    const outcome = res.allowed ? "Export allowed." : v.light === "red" ? "Export blocked." : "Export held for review.";
-    const notice = el("div", { class: `notice ${v.light}` },
-      el("div", { class: "ga-head" },
-        el("span", { class: `ga-icon ${v.light}` }, svgIcon(v.light === "green" ? '<path d="m5 12 5 5 9-10"/>' : '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 15v4h14v-4"/>')),
-        el("div", { class: "ga-title" }, el("b", {}, `Export to ${dest.label}`), el("span", { class: "ga-sub" }, outcome)),
-        el("span", { class: `status-pill ${v.light}` }, LABELS[v.light])),
-      el("p", { class: "ga-body" }, v.explanation),
-      el("div", { class: "ga-rules" }, v.rule_ids.map(ruleChip), el("span", { class: "grow" }),
-        el("button", { class: "btn ghost sm", on: { click: () => { showVerdict(v, text); openDrawer(); } } }, "Why this light")));
-    $("#thread").append(notice);
-    $("#chat-view").classList.remove("is-empty");
-    scrollToEnd();
+    const outcome = res.allowed ? "exported." : v.light === "red" ? "blocked. This could waive privilege." : "held for review.";
+    const icon = v.light === "green" ? '<path d="m5 12 5 5 9-10"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>';
+    notice.className = `notice xc ${v.light}`;
+    notice.replaceChildren(
+      el("span", { class: "xc-icon", "aria-hidden": "true" }, svgIcon(icon)),
+      el("p", { class: "xc-text" }, el("b", {}, `Export to ${dest.label}`), " ", outcome),
+      el("button", { class: "btn ghost sm", on: { click: () => { showVerdict(v, text); openDrawer(); } } }, "Why?"));
     // The composer's light goes back to judging what's in the box; the card keeps the export's verdict.
     liveEvaluate(true);
     state.lastOutcome = { kind: "export", res };
     state.events++;
     return res;
-  } catch (e) { toast(e.message); }
+  } catch (e) { notice.remove(); toast(e.message); }
 }
 
 function scrollToEnd() { const s = $("#scroll"); s.scrollTop = s.scrollHeight; }
@@ -732,6 +738,12 @@ async function send(extra = {}) {
     if (res.sent) {
       hideGatePanel();
       $("#yellow-modal").close();
+      // Online, a model on the visitor's computer answers here, in the browser (D-054); the
+      // server already decided, and records the reply so the chat and its taint stay complete.
+      if (res.reply_mode === "browser" && res.local_request) {
+        const reply = await browserModelReply(res.local_request);
+        await api(`/api/sessions/${state.session.id}/reply`, { method: "POST", body: { destination_id: currentDest(), text: reply } });
+      }
       // Hand off: the thinking line fades out where it is, the answer streams in its place,
       // then its footer (Export, privilege note) fades in. Nothing else in the thread moves.
       const fresh = await api(`/api/sessions/${state.session.id}`);
@@ -777,12 +789,16 @@ async function send(extra = {}) {
 function openYellow(res) {
   const v = res.verdict;
   const modal = $("#yellow-modal");
+  $("#yellow-lead").textContent = v.destination_tier === "partial"
+    ? "This may be privileged, and this tool isn't fully protected without counsel's direction."
+    : "This may be privileged, and this tool can't keep it confidential.";
   $("#yellow-explanation").textContent = plainExplanation(v);
+  $("#yellow-modal .modal-why").open = false;
   // Attestation only helps where it can upgrade the tier (partial → protected).
   const canAttest = v.destination_tier === "partial";
   $("#choice-attest").hidden = !canAttest || !isAttorney();
   $("#choice-ask").hidden = !canAttest || isAttorney();
-  if (isAttorney()) $("#attest-sub").textContent = `You confirm, as ${state.user.name}, that this use of AI is at your direction. The chat becomes protected and this is recorded in the privilege log (KV-01; untested for AI).`;
+  if (isAttorney()) $("#attest-sub").textContent = `As ${state.user.name}, you confirm this use of AI is at your direction. It's logged.`;
   $("#choice-switch").hidden = canAttest || currentDest() === PROTECTED_DEST;
   const err = $("#attest-error");
   err.hidden = !res.attestation_error;
@@ -845,7 +861,7 @@ function blockFixes(v, text) {
   }
   if (counsel) fixes.push({ key: "counsel", icon: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', title: `Send it to ${counsel.label}`,
     desc: "Enterprise terms and documented counsel direction make it protected. Counsel can see it there.",
-    light: "green", label: "Send there", short: "Use counsel workspace",
+    light: "green", label: "Send there", short: "Use legal matter workspace",
     run: async () => { hideGatePanel(); setDestination(counsel.id); await send(); } });
   if (local) fixes.push({ key: "local", icon: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>', title: `Send it to ${local.model} on this device`,
     desc: "The model runs on your computer, so nothing is disclosed to anyone.",
@@ -858,23 +874,24 @@ function blockFixes(v, text) {
   return fixes;
 }
 
-/** Blocked: one calm line above the composer, with the best fix as a button.
- *  The reasons and every option live in the side panel ("Options"). */
+/** Blocked: one quiet line attached to the top of the composer (D-053): what happened, the best
+ *  fix, and "Why?". The reasons, the quoted words and every other option live in the side panel. */
 function showRedPanel(verdict, text) {
   const panel = $("#gate-panel");
-  const dest = destById(verdict.destination_id) || {};
   const fixes = blockFixes(verdict, text);
   state.blocked = { verdict, text, fixes };
   const best = fixes[0];
   panel.replaceChildren(
-    el("span", { class: "ga-dot", "aria-hidden": "true" }),
-    el("p", { class: "gs-text" }, el("b", {}, "Not sent. "), `Sending this to ${dest.label || verdict.destination_id} could waive privilege.`),
+    el("span", { class: "bc-icon", "aria-hidden": "true" }, svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>')),
+    el("p", { class: "bc-title" }, el("b", {}, "Not sent."), " This could waive privilege."),
     best ? el("button", { class: "btn primary sm", on: { click: best.run } }, best.short || best.label) : null,
-    el("button", { class: "btn ghost sm", on: { click: () => { renderDrawer(); openDrawer(); } } }, "Options"),
-    el("button", { class: "icon-btn ga-close", "aria-label": "Dismiss", title: "Dismiss", on: { click: hideGatePanel } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>')));
+    el("button", { class: "btn ghost sm", on: { click: () => { renderDrawer(); openDrawer(); } } }, "Why?"),
+    el("button", { class: "icon-btn bc-close", "aria-label": "Dismiss", title: "Dismiss", on: { click: hideGatePanel } }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>')));
+  panel.setAttribute("role", "alert");
   panel.classList.remove("leaving");
   panel.hidden = false;
   $("#chat-view").classList.add("gated");
+  $("#composer-wrap").classList.add("blocked");
   if (drawerIsOpen()) renderDrawer();
 }
 
@@ -896,6 +913,7 @@ function hideGatePanel() {
   const panel = $("#gate-panel");
   state.blocked = null;
   $("#chat-view").classList.remove("gated");
+  $("#composer-wrap").classList.remove("blocked");
   if (panel.hidden) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { panel.hidden = true; return; }
   panel.classList.add("leaving");
@@ -1086,6 +1104,8 @@ function wire() {
   setupLearnToc();
   setupFaq();
   $("#open-tour").addEventListener("click", () => showTour(0));
+  // Start checking the tour's examples as soon as someone reaches for it.
+  for (const ev of ["pointerenter", "focus"]) $("#open-tour").addEventListener(ev, prefetchTour, { once: true });
   $("#see-all-chats").addEventListener("click", showAllChats);
   $("#chats-search").addEventListener("input", renderAllChats);
   $("#chats-reveal").addEventListener("click", (e) => {
@@ -1157,7 +1177,7 @@ function renderDestinationPicker() {
   );
   const local = state.destinations.filter((d) => d.type === "local");
   if (local.length) {
-    select.append(el("optgroup", { label: "On this device (Ollama)" }, local.map((d) => el("option", { value: d.id }, d.label))));
+    select.append(el("optgroup", { label: browserModelsMode() ? "On your computer (Ollama)" : "On this device (Ollama)" }, local.map((d) => el("option", { value: d.id }, d.label))));
   }
   if (current && state.destinations.some((d) => d.id === current)) select.value = current;
 }
@@ -1168,7 +1188,8 @@ function updateModelLabel() {
   renderComposerModel();
   if (state.session) renderTaint();
   $(".dest-picker").dataset.kind = d.type;
-  const where = d.type === "local" ? "Runs on this device · nothing leaves your computer" : `${d.tier} destination`;
+  const where = d.type !== "local" ? `${d.tier} destination`
+    : browserModelsMode() ? "Runs on your computer · this page talks to it directly" : "Runs on this device · nothing leaves your computer";
   $(".dest-picker").title = `${d.model_label} · ${where}`;
 }
 
@@ -1211,8 +1232,10 @@ function setUser(user, { quiet = true } = {}) {
   $("#user-name").textContent = user.name;
   $("#user-role").textContent = isAttorney() ? "Attorney" : user.title;
   $("#greeting").textContent = `How can I help, ${user.name.split(" ")[0]}?`;
-  $("#um-who").replaceChildren(el("b", {}, user.name), el("small", {}, isAttorney() ? `${user.title} · Attorney` : user.title));
-  $("#open-add-person").hidden = !isAttorney();
+  $("#um-who").replaceChildren(el("b", {}, user.name),
+    el("small", {}, isHosted() ? `${user.email} · ${user.title}` : isAttorney() ? `${user.title} · Attorney` : user.title));
+  $("#open-add-person").hidden = !isAttorney() || isHosted();
+  for (const n of document.querySelectorAll(".switch-only")) n.hidden = isHosted();
   if (state.verdict) renderDrawer();
   refreshReviewCount();
   if (!$("#reviews-view").hidden) showReviews();
@@ -1232,7 +1255,7 @@ function renderAccountList() {
       el("span", { class: "avatar sm", "data-role": u.role }, initials(u.name)),
       el("span", {}, el("b", {}, u.name), el("small", {}, u.title)))),
   ]).flat(Infinity));
-  $("#sign-out").hidden = state.user.name === DEFAULT_ACCOUNT;
+  $("#sign-out").hidden = !isHosted() && state.user.name === DEFAULT_ACCOUNT;
 }
 
 /** Switch to someone: the default account needs no password; anyone else does. */
@@ -1273,6 +1296,11 @@ async function submitSignIn(e) {
 
 /** Sign out: back to the default account. */
 async function signOut() {
+  if (isHosted()) {
+    try { await api("/api/account/signout", { method: "POST" }); } catch (_) { /* already signed out */ }
+    location.href = "/signin";
+    return;
+  }
   try { await api("/api/logout", { method: "POST" }); } catch (_) { /* already signed out */ }
   const user = await api("/api/me");
   await afterSignIn(user);
@@ -1317,13 +1345,13 @@ async function afterSignIn(user) {
   if (first) {
     const [config, destinations] = await Promise.all([api("/api/config"), api("/api/destinations")]);
     state.config = config;
-    state.destinations = destinations;
+    state.destinations = withBrowserModels(destinations);
   } else {
     state.config = await api("/api/config");  // the roster may have changed
   }
   setUser(user, { quiet: first });
   renderAccountList();
-  if (first) { await finishInit(); if (state.config.demo_mode) wireDemoKeys(); }
+  if (first) { await finishInit(); if (state.config.demo_mode) wireDemoKeys(); restoreBrowserModels(); }
   else { renderGateChip(); await refreshSessions(); if (!$("#people-view").hidden) showPeople(); }
   // The composer shows model names, so fetch what the saved keys can use.
   if (state.config.ai.anthropic.has_key || state.config.ai.openai.has_key) {
@@ -1466,7 +1494,8 @@ let peopleList = [];
 
 async function showPeople() {
   peopleList = await api("/api/people");
-  $("#people-add").hidden = !isAttorney();
+  $("#people-add").hidden = !isAttorney() || isHosted();
+  $("#people-demo-note").hidden = !isHosted();
   $("#people-search").value = "";
   showView("people-view");
   renderPeople();
@@ -1488,7 +1517,7 @@ function renderPeople() {
       cells: [el("span", { class: "hv-name" }, el("span", { class: "avatar sm", "data-role": p.kind === "attorney" || p.kind === "outside_counsel" ? "attorney" : "" }, initials(p.name)),
           el("span", { class: "hv-name-text" }, el("b", {}, p.name), p.email ? el("small", {}, p.email) : null)),
         KIND_LABEL[p.kind] + (p.firm ? ` · ${p.firm}` : ""), p.title, date(peopleTab === "former" ? p.left : p.since)],
-      menu: isAttorney() && p.current && p.name !== state.user.name ? [["Mark as left", () => markLeft(p), "danger"]] : null,
+      menu: isAttorney() && !isHosted() && p.current && p.name !== state.user.name ? [["Mark as left", () => markLeft(p), "danger"]] : null,
     })), q ? emptyState("search", "No one matches", "Try a different search.") : emptyState("chat", "No one here", "People you add appear here."));
 }
 
@@ -1584,6 +1613,118 @@ function toggleTheme(e) {
   });
 }
 
+// ---------- models on the visitor's own computer, online (D-054) ----------
+// Online, the server can't reach anyone's computer. If the visitor opts in, this page asks
+// their own Ollama (http://localhost:11434) for its models and, when one is chosen, for the
+// reply. The server still makes every privilege decision; it never takes scores from here.
+const OLLAMA_LOCAL = "http://localhost:11434";
+const LOCAL_MODELS_KEY = "privileged.localModels";
+const browserLocal = { on: false, models: [], problem: null, checking: false };
+const browserModelsMode = () => state.config?.local_models === "browser";
+const isSafari = () => /^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+
+function withBrowserModels(destinations) {
+  if (!browserModelsMode()) return destinations;
+  const listed = browserLocal.on ? browserLocal.models.map((name) => ({
+    id: `local:${name}`, label: `${name} · on your computer`, type: "local", tier: "protected", model: name,
+    model_label: `${name} (Ollama, on your computer)` })) : [];
+  return destinations.filter((d) => d.type !== "local").concat(listed);
+}
+
+async function ollamaFetch(path, body, timeoutMs) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  try {
+    const r = await fetch(`${OLLAMA_LOCAL}${path}`, body
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: abort.signal }
+      : { signal: abort.signal });
+    if (!r.ok) throw new Error(`Ollama answered ${r.status}`);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+
+/** Ask the visitor's Ollama which models it has. Only runs after they switch it on. */
+async function detectBrowserModels() {
+  browserLocal.checking = true; browserLocal.problem = null;
+  if ($("#key-modal").open) renderProviders();
+  try {
+    const tags = await ollamaFetch("/api/tags", null, 4000);
+    browserLocal.models = (tags.models || []).map((m) => m.name).filter((n) => /^[A-Za-z0-9._:/-]{1,100}$/.test(n));
+    if (!browserLocal.models.length) browserLocal.problem = "none";
+  } catch (_) {
+    browserLocal.models = [];
+    browserLocal.problem = isSafari() ? "safari" : "unreachable";
+  }
+  browserLocal.checking = false;
+  state.destinations = withBrowserModels(state.destinations);
+  renderDestinationPicker();
+  updateModelLabel();
+  if ($("#key-modal").open) renderProviders();
+}
+
+function setBrowserModels(on) {
+  browserLocal.on = on;
+  try { on ? localStorage.setItem(LOCAL_MODELS_KEY, "on") : localStorage.removeItem(LOCAL_MODELS_KEY); } catch (_) { /* private window */ }
+  if (on) return detectBrowserModels();
+  const was = currentDest();
+  browserLocal.models = []; browserLocal.problem = null;
+  state.destinations = withBrowserModels(state.destinations);
+  renderDestinationPicker();
+  if (!destById(was)) setDestination(state.destinations[0].id);
+  updateModelLabel();
+  renderProviders();
+}
+
+/** Called once at start: picks up a choice this browser made before. */
+function restoreBrowserModels() {
+  if (!browserModelsMode()) return;
+  let saved = null;
+  try { saved = localStorage.getItem(LOCAL_MODELS_KEY); } catch (_) { /* private window */ }
+  if (saved === "on") { browserLocal.on = true; detectBrowserModels(); }
+}
+
+/** The reply from the visitor's own model; the server built the prompt (local_request). */
+async function browserModelReply(localRequest) {
+  try {
+    const out = await ollamaFetch("/api/chat", { ...localRequest, stream: false }, 180000);
+    return (out.message?.content || "").trim() || "(The model on your computer returned an empty reply.)";
+  } catch (_) {
+    return "(The model on your computer didn't reply. Is Ollama running?)";
+  }
+}
+
+function browserModelsHelp() {
+  const origin = location.origin;
+  if (browserLocal.problem === "safari") {
+    return [el("p", { class: "provider-models" }, "Safari doesn't let a website reach programs on your computer, so this works in Chrome, Edge or Firefox.")];
+  }
+  if (browserLocal.problem === "none") {
+    return [el("p", { class: "provider-models" }, "Ollama is running but has no models. Download one (for example ", el("code", {}, "ollama pull llama3.2"), "), then check again.")];
+  }
+  return [
+    el("p", { class: "provider-models" }, "Couldn't reach Ollama on this computer. To allow this site:"),
+    el("ol", { class: "provider-steps" },
+      el("li", {}, "Install and open Ollama."),
+      el("li", {}, "Let this site talk to it. On a Mac, run ", el("code", {}, `launchctl setenv OLLAMA_ORIGINS ${origin}`), " in Terminal, then quit and reopen Ollama."),
+      el("li", {}, "If your browser asks to let this site access devices on your local network, choose Allow.")),
+  ];
+}
+
+/** The Ollama row of the AI models dialog, online: a per-browser switch, no attorney needed. */
+function browserModelsBody(p) {
+  const sw = el("input", { type: "checkbox", role: "switch", checked: browserLocal.on, "aria-label": "Use models on this computer",
+    on: { change: (e) => setBrowserModels(e.target.checked) } });
+  const status = browserLocal.checking ? "Checking…"
+    : browserLocal.on && browserLocal.models.length ? `Ready: ${browserLocal.models.join(", ")}` : null;
+  return el("div", { class: "provider-body" },
+    el("p", { class: "provider-does" }, "Use the Ollama models on your own computer. This page talks to them directly; your messages to them never pass through the server. The privilege check still runs on the server."),
+    el("label", { class: "switch" }, sw, el("span", { class: "switch-ui", "aria-hidden": "true" }), el("span", {}, "Use models on this computer")),
+    status ? el("p", { class: "provider-models" }, status) : null,
+    browserLocal.on && browserLocal.problem ? browserModelsHelp() : null,
+    browserLocal.on ? el("div", { class: "provider-actions" }, el("span", { class: "grow" }),
+      el("button", { class: "btn sm", type: "button", on: { click: detectBrowserModels } }, "Check again")) : null);
+}
+
 // ---------- AI models: Claude, ChatGPT, Ollama ----------
 
 const PROVIDERS = [
@@ -1605,6 +1746,11 @@ function renderGateChip() {
 
 function providerState(p) {
   const s = state.config.ai;
+  if (p.id === "ollama" && browserModelsMode()) {
+    const n = browserLocal.models.length;
+    return { on: browserLocal.on && n > 0, text: !browserLocal.on ? "Off" : browserLocal.checking ? "Checking…"
+      : n ? `${n} model${n > 1 ? "s" : ""} on this computer` : "Not reachable" };
+  }
   if (p.id === "ollama") {
     const n = s.ollama.models.length, bad = (s.ollama.unusable || []).length;
     const ready = n ? `${n} model${n > 1 ? "s" : ""} ready` : bad ? "No usable models" : "Not running";
@@ -1626,6 +1772,7 @@ function providerRow(p) {
       el("button", { class: "btn sm", type: "button", on: { click: () => { ai.open = open ? null : p.id; renderProviders(); } } },
         open ? "Close" : p.id === "ollama" ? "Settings" : st.on ? "Change" : "Add key")));
   if (!open) return row;
+  if (p.id === "ollama" && browserModelsMode()) { row.append(browserModelsBody(p)); return row; }
 
   // Only attorneys may change keys (D-029, enforced on the server). Say so, and offer the switch.
   if (!can) {
@@ -1633,7 +1780,7 @@ function providerRow(p) {
     row.append(el("div", { class: "provider-body" },
       el("p", { class: "provider-does" }, p.does),
       el("p", { class: "provider-does" }, `Only an attorney can add or change ${p.id === "ollama" ? "this setting" : "API keys"}. You're signed in as ${state.user.name}.`),
-      attorney ? el("div", { class: "provider-actions" }, el("span", { class: "grow" }),
+      attorney && !isHosted() ? el("div", { class: "provider-actions" }, el("span", { class: "grow" }),
         el("button", { class: "btn primary sm", type: "button", on: { click: () => switchTo(attorney.name) } },
           `Sign in as ${attorney.name}`)) : null));
     return row;
@@ -1699,7 +1846,7 @@ async function updateAi(method, path, body, done) {
   await api(path, { method, body: body || undefined });
   const [config, destinations] = await Promise.all([api("/api/config"), api("/api/destinations")]);
   state.config = config;
-  state.destinations = destinations;
+  state.destinations = withBrowserModels(destinations);
   renderGateChip();
   renderDestinationPicker();
   updateModelLabel();
@@ -1886,9 +2033,28 @@ async function tourSession() {
   if (!tour.session) tour.session = (await api("/api/sessions", { method: "POST" })).id;
   return tour.session;
 }
+// Each tour example is checked once per page load and reused, so steps never wait twice.
+const tourVerdicts = new Map();
 async function tourEvaluate(text, destination) {
-  return api("/api/evaluate", { method: "POST", body: { session_id: await tourSession(), destination_id: destination, text, mode: "send" } });
+  const key = `${destination}\n${text}`;
+  if (!tourVerdicts.has(key)) {
+    const p = tourSession().then((sid) => api("/api/evaluate", { method: "POST", body: { session_id: sid, destination_id: destination, text, mode: "send" } }));
+    p.catch(() => tourVerdicts.delete(key));  // a failed check is retried next time
+    tourVerdicts.set(key, p);
+  }
+  return tourVerdicts.get(key);
 }
+
+/** Build every step's example in the background, so each one is ready before you reach it. */
+const tourDemos = [];
+function tourDemo(i) {
+  if (!tourDemos[i]) {
+    tourDemos[i] = TOUR_STEPS[i].demo();
+    tourDemos[i].catch(() => { tourDemos[i] = null; });
+  }
+  return tourDemos[i];
+}
+function prefetchTour() { TOUR_STEPS.forEach((_, i) => tourDemo(i).catch(() => {})); }
 
 /** A message laid out like a document. */
 /** A message shown like a document: email fields as a quiet key/value block, any privilege
@@ -2064,7 +2230,7 @@ const TOUR_STEPS = [
     title: "When it blocks something, it offers the safe way to do the same work",
     say: "It never just says no; it shows the protected way to get the same help.",
     body: [
-      "A tool that only says no teaches people to work around it. So a blocked message comes with alternatives: send it to the counsel-directed workspace, use a model on your own computer, start a fresh chat if only the earlier conversation is the problem, or send it without the privileged parts.",
+      "A tool that only says no teaches people to work around it. So a blocked message comes with alternatives: send it to the legal matter workspace, use a model on your own computer, start a fresh chat if only the earlier conversation is the problem, or send it without the privileged parts.",
       "Removing the privileged parts takes out counsel's identity, the labels and the legal advice, and keeps the business content. The result is checked again before it can go anywhere.",
     ],
     demo: async () => {
@@ -2075,7 +2241,7 @@ const TOUR_STEPS = [
         verdictLine(v, "Counsel's advice and the meeting logistics, pasted together: blocked."),
         kept ? docCard(kept, { title: "The same email, without the privileged parts" }) : null,
         el("div", { class: "dest-table" },
-          factRow("Move to the counsel-directed workspace", "Protected: counsel directed this use", lightCell("green")),
+          factRow("Move to the legal matter workspace", "Protected: counsel directed this use", lightCell("green")),
           factRow("Use a model on this computer", "Protected: nothing leaves the device", lightCell("green")),
           after ? factRow("Send without the privileged parts", "Checked again at the consumer chatbot", lightCell(after.light)) : null));
     },
@@ -2127,7 +2293,7 @@ const TOUR_STEPS = [
     demo: async () => el("div", { class: "demo-stack" },
       el("div", { class: "mini-log" },
         el("div", { class: "ml-row head" }, el("span", {}, "Outcome"), el("span", {}, "What happened"), el("span", {}, "Fingerprint")),
-        [["red", "Consumer chatbot", "Blocked before sending", "9f2c41a7"], ["green", "Counsel workspace", "Sent", "9f2c41a7"],
+        [["red", "Consumer chatbot", "Blocked before sending", "9f2c41a7"], ["green", "Legal matter workspace", "Sent", "9f2c41a7"],
          ["yellow", "Enterprise AI", "Sent after D. Ruiz confirmed", "c03b88e1"], ["red", "Team space", "Export blocked", "41de0a9c"]]
           .map(([l, d, act, h]) => el("div", { class: "ml-row" }, lightCell(l), el("div", { class: "ml-what" }, el("b", {}, d), el("span", {}, act)), el("code", {}, h)))),
       el("p", { class: "demo-note" }, "Illustration. The live log is under Privilege log.")),
@@ -2159,7 +2325,7 @@ async function renderTourStep() {
     return;
   }
   const st = TOUR_STEPS[i];
-  const demoSlot = el("div", { class: "tour-demo" }, el("div", { class: "demo-loading" }, "Loading example…"));
+  const demoSlot = el("div", { class: "tour-demo" }, el("div", { class: "demo-skeleton", "aria-label": "Loading the example" }, el("i"), el("i"), el("i")));
   stage.replaceChildren(el("div", { class: "tour-step" },
     el("div", { class: "tour-text" },
       el("span", { class: "eyebrow" }, st.eyebrow),
@@ -2170,12 +2336,13 @@ async function renderTourStep() {
       st.note ? el("p", { class: "tour-note" }, st.note) : null),
     demoSlot));
   try {
-    const demo = await st.demo();
+    const demo = await tourDemo(i);
     if (tour.i === i) demoSlot.replaceChildren(demo);
   } catch (e) { demoSlot.replaceChildren(el("p", { class: "demo-note" }, "The example couldn't load.")); }
 }
 
 function showTour(start = 0) {
+  prefetchTour();
   tour.i = start;
   showView("tour-view");
   renderTourStep();
@@ -2533,7 +2700,7 @@ function setupLearnToc() {
 
 // ---------- Under the hood: the technical tab (D-049) ----------
 
-const HOOD_DESTS = [["consumer_sim", "Consumer chatbot"], ["enterprise_no_counsel", "Enterprise"], ["counsel_workspace", "Counsel workspace"], ["team_shared_space", "Shared space"]];
+const HOOD_DESTS = [["consumer_sim", "Consumer chatbot"], ["enterprise_no_counsel", "Enterprise"], ["counsel_workspace", "Matter workspace"], ["team_shared_space", "Shared space"]];
 const HOOD_ELEMENTS = [["ac01", "AC-01"], ["ac02", "AC-02"], ["ac03", "AC-03"], ["wp01", "WP-01"]];
 const fmtScore = (v) => Number(v).toFixed(2);
 const pillFor = (light) => el("span", { class: `pill ${light}` }, LABELS[light]);
@@ -2786,7 +2953,7 @@ async function tryScenario(id) {
   $("#destination").value = data.destination;
   updateModelLabel();
   setInput(data.action === "export" ? "" : data.input);
-  if (data.action !== "export") liveEvaluate();
+  liveEvaluate();  // an export case has an empty composer: this resets the light to idle
   if (data.attestation) $("#attest-matter").value = data.attestation.matter_id;
   const needsSwitch = data.attestation && state.user.name !== data.attestation.attorney;
   const what = data.action === "export"
@@ -2923,7 +3090,7 @@ async function submitContext(extra = {}) {
     held.append(el("div", { class: "choice" },
       el("div", { class: "choice-head" }, el("h3", {}, "Blocked for this destination"), pill("red")),
       el("p", { class: "choice-sub" }, v.explanation),
-      el("button", { class: "btn primary", on: { click: () => { setDestination(PROTECTED_DEST); held.hidden = true; checkContext(); } } }, "Switch to Counsel-directed workspace")));
+      el("button", { class: "btn primary", on: { click: () => { setDestination(PROTECTED_DEST); held.hidden = true; checkContext(); } } }, "Switch to Legal matter workspace")));
   } else {
     const reason = el("select", { id: "ctx-reason" }, Object.entries(state.config.override_reasons).map(([k, t]) => el("option", { value: k }, t)));
     held.append(el("div", { class: "choice" },
@@ -2933,7 +3100,7 @@ async function submitContext(extra = {}) {
       el("div", { class: "row" },
         el("button", { class: "btn", on: { click: () => submitContext({ override_reason: reason.value }) } }, "Add anyway"),
         v.destination_tier !== "protected" && currentDest() !== PROTECTED_DEST
-          ? el("button", { class: "btn ghost", on: { click: () => { setDestination(PROTECTED_DEST); held.hidden = true; checkContext(); } } }, "Use Counsel-directed workspace")
+          ? el("button", { class: "btn ghost", on: { click: () => { setDestination(PROTECTED_DEST); held.hidden = true; checkContext(); } } }, "Use Legal matter workspace")
           : null)));
   }
 }

@@ -171,12 +171,27 @@ class ChatRequest(BaseModel):
     cancel: bool = False
 
 
+class LocalRequest(BaseModel):
+    """Online (D-054): what the browser sends to the visitor's own Ollama (/api/chat). Built by
+    the server, so the prompt is the same one the server path would have used."""
+    model: str
+    messages: list[dict[str, str]]
+
+
 class ChatResponse(BaseModel):
     verdict: Verdict
     sent: bool
     reply: str | None = None
     action_taken: str
     attestation_error: str | None = None
+    reply_mode: Literal["server", "browser"] = "server"  # browser: the visitor's own model answers
+    local_request: LocalRequest | None = None
+
+
+class BrowserReply(BaseModel):
+    """The answer the visitor's own model gave, recorded so the chat (and its taint) is complete."""
+    destination_id: str
+    text: str = Field(max_length=50_000)
 
 
 class ExportRequest(BaseModel):

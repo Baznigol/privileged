@@ -268,3 +268,61 @@ Richard wanted readers to understand how the chat and the log differ. The Explai
 Richard asked for a demo-friendly version of the app to record the walkthrough. It is the same code, not a copy: two copies would drift, and "is this the real thing?" should have the answer yes. `scripts/demo.sh` starts it on port 8001 with `DEMO_MODE=true`, its own database (`demo.db`) and its own roster file (`demo_roster_local.yaml`), both git-ignored and deleted on every start. The dev app on port 8000 and its chats are never touched. `--offline` runs it rules-only.
 
 Two additions exist only in demo mode, and neither shows on screen. Option+1 and Option+2 fill the composer with the counsel email and the beat 3 request, so nothing is pasted on camera. Option+0 asks for confirmation, then `POST /api/demo/reset` empties every table and the demo roster and the page reloads in light theme as Tom Becker. Outside demo mode the route answers 404 (tested in `tests/test_demo.py`). Verdicts are still computed live; replaying recorded verdicts was considered and not built. No change to the light logic.
+
+## D-052 — 2026-11-09 — An invite-only online version on Fly.io
+
+Richard wants the demo online, open only to people he invites, with the API key kept secure. It is the same code with `HOSTED=true`; locally nothing changes.
+
+**Host.** Fly.io over Vercel. The app is one long-running process with a SQLite file: session taint (TT-01), the privilege log and sign-ins all live there. Fly runs it as is, with the file on a persistent volume. Vercel runs short-lived functions with no lasting disk, so the database would have had to move to a hosted service first, and a taint lost between two requests would break the core demo. Cost: about $2–4 a month for the server, plus Claude usage (about $0.003 per call, measured in the 2026-10-26 eval run).
+
+**Access.** An invite gate in the app (`app/access.py`), not Vercel- or Fly-level protection: one code per person, revocable on its own, free, and it works on any URL. Codes and cookie tokens are stored only as SHA-256 fingerprints. Wrong codes are throttled per address, and accepted, rejected and revoked codes are recorded in `access_events`.
+
+**Private workspaces.** Each invite is a workspace (`app/workspace.py`): sessions, reviews and privilege-log rows carry an `owner`, and every read is filtered by it, so one invitee can't see another's chats. The privilege-log columns in CLAUDE.md are unchanged; `owner` is internal.
+
+**Hardening online.** The server refuses to start with the default or a short `DEMO_PASSWORD`, `AUTH_MODE=header`, `DEMO_MODE`, `AUDIT_RAW_TEXT_DEBUG` or an Ollama classifier. The key is a Fly secret: the AI models dialog can't change it, and not even its last four characters are sent to the browser (`tests/test_hosted.py` checks no response contains any eight-character piece of it). Adding people and marking departures are refused online, because the roster is shared by every invitee. Local models are not offered. FastAPI's `/docs` pages are off. Cookies are HTTPS-only, and every response carries nosniff, frame-deny, referrer and HSTS headers. Each invitee is limited to 60 checks and 20 sends a minute. The container runs as an unprivileged user. Steps for Richard are in `docs/deploy.md`.
+
+Also: `httpx` was used at runtime but declared only as a dev dependency; it is now a runtime dependency (no new package). No change to the light logic.
+
+## D-053 — 2026-11-09 — Quieter blocked state, faster feedback, snappier motion
+
+Richard asked for a better-looking rejection, with beUI as the reference, then asked for fewer words at first sight. The blocked state is now one line attached to the top of the composer, after beUI's Animated Alert: a faint red tint and hairline, an icon, "Not sent. This could waive privilege.", the best fix, "Why?" and dismiss. The composer's top corners square off so the two read as one unit. Reasons, quoted words and every other option stay in the side panel behind "Why?". A richer card with reason chips and a shake was tried and dropped as too busy.
+
+Export now shows a "checking…" line the moment it's clicked (the send-time check takes several seconds), then a one-line result with "Why?". The Review needed window leads with one sentence, with the full explanation behind "Why?", and its option text is shorter. Tour examples are checked once per page load, cached, and fetched in the background as soon as the tour opens or the pointer reaches its link, with a shimmer placeholder instead of "Loading example…". Entrance animations finish in about 200 ms without blur, and buttons press in again.
+
+Found in testing and fixed: loading an export case left the previous chat's light showing; it now resets. Found and not changed: with Claude, S-040 (a legal question with no lawyer) reads Review needed in 3 of 3 runs, though the rules alone give Clear. That's an open legal call (rulebook section 8), not a UI fix. No change to the light logic.
+
+## D-054 — 2026-11-09 — Visitors' own Ollama models, online
+
+Richard asked that people using the online version be able to use models downloaded to their own computers, if they allow it. The server can't reach a visitor's computer, so the browser does it. Each visitor opts in from the AI models dialog; the choice is stored only in that browser (`privileged.localModels`). The page then asks the visitor's Ollama (`http://localhost:11434`) for its models and lists them as `local:<model>` destinations ("on your computer").
+
+**The server still decides.** For a `local:` destination online, `/api/chat` runs the gate exactly as before (rules, plus Claude if a key is set). If the send is allowed, it records the user's message and returns `reply_mode: "browser"` with the prompt it built (`local_request`), instead of calling a model. The page sends that prompt to the visitor's Ollama and posts the answer to `POST /api/sessions/{id}/reply`. The server accepts a reply only online, only for a `local:` destination, and only right after an allowed user message to that destination. It records the reply with the session's taint (TT-01), so export and later checks see the whole chat. The browser never supplies a light, a level or scores: forged scores would defeat the gate, and in the 2026-10-26 evals a small local model scored only 80% with many false flags. Model names are checked against a strict pattern, replies are capped at 50,000 characters, and `/reply` shares the per-invitee limit of 20 a minute.
+
+**Tier.** These destinations are protected, as local models are locally (D-019): the content goes from the visitor's browser to their own computer and is not disclosed to anyone. Same `TODO(legal)` as D-019.
+
+**What visitors must do.** Set `OLLAMA_ORIGINS` to the site's exact address (never `*`) and restart Ollama, and allow Chrome's or Edge's local network prompt. Safari blocks https pages from reaching `http://localhost`, so it isn't supported; the dialog says so. Steps are in `docs/deploy.md`.
+
+Locally nothing changes: the server still finds and calls Ollama itself, and `/reply` returns 404. Tested in `tests/test_hosted_local.py`, and end to end against a real Ollama on a hosted-mode instance. No change to the light logic.
+
+## D-055 — 2026-11-09 — Rename "Counsel-directed workspace" to "Legal matter workspace"
+
+Richard found "Counsel-directed workspace" too broad and easy to misread. It sounded like a place that is safe in itself, when the protection comes from a use: a named lawyer directing AI work for one matter, under confidentiality terms, with access limited to the matter team (KV-01, untested for AI). The profile is now labeled **Legal matter workspace** in the picker, the blocked line ("Use legal matter workspace"), the Review needed window, the tour, How it works, the scenario titles, the demo docs, the README, the memo, the whitepaper and CLAUDE.md. The destination ID `counsel_workspace` is unchanged, so configs, scenarios and logs still match. Past eval reports and earlier decisions keep the old name as historical records.
+
+Under the hood now lists what the workspace can mean (outside counsel's dispute project, a paralegal's contract review for matter BW-LIT-2026-014, an employee gathering facts at counsel's request) and what it doesn't (Legal's tool used for anything, a space named "Privileged", a general blessing of an AI rollout, a company-wide or disclosing space). The FAQ no longer says the workspace "keeps privilege intact". It now says it's the setup most likely to, and that this is untested for AI.
+
+No change to the light logic or tiers. Possible next step, not done: require each protected profile to name its directing attorney, matter and relied-on terms, and refuse to load it as protected without them. That changes what counts as a protected destination, so it would be a four-part change. `TODO(legal)`: is matter-scoped direction required, or is a standing direction for a practice group enough?
+
+## D-056 — 2026-11-16 — Real accounts online, by email allowlist
+
+Richard wants the online version open only to people whose emails he provides, each with their own account and a record of sign-ins. Of four options (our own sign-up, the same plus an email service, a hosted sign-in provider, a gate such as Cloudflare Access in front), he chose our own: no new dependency or service, nothing to pay, and every part can be explained in an interview. This replaces D-052's invite codes. Locally nothing changes: the demo roster, the default employee account and the shared demo password stay as D-038 describes.
+
+**Who gets in.** Richard adds each email with a name and a role (attorney or employee) on the server: `python -m app.accounts add <email> "<Name>" <role>`. The command prints a one-time sign-up link valid for 7 days, and Richard sends it himself. Possessing the link is what proves the email is theirs, so no email service is involved. The person opens it, sees their email, and chooses a password (at least 12 characters). After that they sign in with email and password. A forgotten password is a new link (`link <email>`); using it sets the new password and signs out every browser. `disable` locks someone out at once; `role` changes a role, effective on the next request.
+
+**Each person is only themselves.** Online there is no default account and no switching into the fictional roster; `/api/login` answers 404. Only attorney accounts appear as attorneys who can confirm counsel direction (KV-01) or release a chat, always in their own name. Employees' "Ask a lawyer" requests reach every attorney account's Reviews page. Deciding one acts on the requester's chat and is logged in the requester's privilege log. Every other table stays private to its account (D-052 workspaces, now keyed by account ID).
+
+**The demo roster stays, labeled.** The fictional Bramblewood staff and Pell & Quarry LLP lawyers still drive the detector (AC-01 recognizes them in pasted emails), so the tour and examples work. The People page says online that they are demo data, not real attorneys, and that the visitor's own account is separate.
+
+**What is stored.** Passwords as salted scrypt hashes (Python's `hashlib`, about 50 ms per check). Sign-up links and sign-in cookies as SHA-256 fingerprints. The link's secret travels in the URL fragment (`/signup#…`), which browsers never send to a server or in a Referer header, and the page removes it from the address bar on load. Cookies are HttpOnly, Secure and SameSite=Lax, and last 14 days.
+
+**What is logged.** `account_events` records account added, link made, signed up, password reset, signed in, failed sign-in, signed out, role changed, disabled and enabled, with time, account and client address; never a password or message text. `python -m app.accounts log [<email>]` prints it. Failed sign-ins are throttled per address and per email (10 a minute), and a wrong email gets the same answer, in about the same time, as a wrong password.
+
+`DEMO_PASSWORD` is no longer required online, since nothing uses it there. No change to the light logic.

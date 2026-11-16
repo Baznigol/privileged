@@ -14,7 +14,7 @@ Privileged sits in front of any AI tool and shows a light before anything is sen
 2. **Is the destination safe?** Each AI tool is profiled by its terms: confidentiality, whether the provider may disclose, training on inputs, audience, and whether counsel directed its use.
 3. **What has this chat already seen?** Once privileged material enters a chat, everything derived from it (summaries, drafts, exports) carries the same protection until a lawyer releases it.
 
-When something is blocked, it offers the safe alternative: a counsel-directed workspace, a model running on the user's own computer, or the message with the privileged parts removed. Only an attorney can confirm counsel direction or release a chat; employees send a request to a lawyer instead. Every decision goes into a privilege log that stores a fingerprint, never the text.
+When something is blocked, it offers the safe alternative: a legal matter workspace where counsel directs the use, a model running on the user's own computer, or the message with the privileged parts removed. Only an attorney can confirm counsel direction or release a chat; employees send a request to a lawyer instead. Every decision goes into a privilege log that stores a fingerprint, never the text.
 
 ## How well it works
 

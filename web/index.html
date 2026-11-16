@@ -73,9 +73,9 @@
       <div class="menu user-menu" id="user-menu" role="menu" hidden>
         <div class="um-who" id="um-who"></div>
         <div class="menu-sep"></div>
-        <div class="menu-label">Switch account</div>
-        <div id="user-list"></div>
-        <div class="menu-sep"></div>
+        <div class="menu-label switch-only">Switch account</div>
+        <div id="user-list" class="switch-only"></div>
+        <div class="menu-sep switch-only"></div>
         <button type="button" role="menuitem" id="open-add-person">
           <svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>
           Add person
@@ -600,7 +600,7 @@
             <tbody>
               <tr><td>Simulated consumer chatbot</td><td><b>exposed</b></td><td>consumer</td><td>No</td><td>Yes</td><td>external third parties</td><td>No</td><td>Yes</td><td>30 days</td></tr>
               <tr><td>Enterprise AI, no counsel direction</td><td><b>partial</b></td><td>enterprise</td><td>Yes</td><td>No</td><td>need to know</td><td>No</td><td>No</td><td>30 days</td></tr>
-              <tr><td>Counsel-directed workspace</td><td><b>protected</b></td><td>enterprise</td><td>Yes</td><td>No</td><td>privileged circle</td><td>Yes</td><td>No</td><td>0 days</td></tr>
+              <tr><td>Legal matter workspace</td><td><b>protected</b></td><td>enterprise</td><td>Yes</td><td>No</td><td>privileged circle</td><td>Yes</td><td>No</td><td>0 days</td></tr>
               <tr><td>Team shared space</td><td><b>exposed</b></td><td>shared workspace</td><td>Yes</td><td>No</td><td>broad internal</td><td>No</td><td>No</td><td>365 days</td></tr>
               <tr><td>Local Ollama model</td><td><b>protected</b></td><td>local</td><td>n/a</td><td>No</td><td>this device</td><td>n/a</td><td>No</td><td>n/a</td></tr>
             </tbody>
@@ -615,19 +615,32 @@
           <dl class="uh-defs">
             <div><dt>Simulated consumer chatbot</dt><dd>An employee opens a free or personal AI chatbot account, signed up with their own email, and pastes in a work email. The company has no contract with the provider, and the terms let the provider keep the text, train on it and disclose it. This is the <em>Heppner</em> pattern.</dd></div>
             <div><dt>Enterprise AI, no counsel direction</dt><dd>The company licenses an AI assistant under a business contract with confidentiality terms, and rolls it out so a sales team can draft proposals. The contract helps, but no lawyer asked for this use, so the protection is uncertain.</dd></div>
-            <div><dt>Counsel-directed workspace</dt><dd>Legal sets up a restricted workspace on that kind of enterprise tool for one matter. A named lawyer directs the work, for example having a paralegal review contracts for a dispute. Only the legal team and people counsel selected have access, and retention is off.</dd></div>
+            <div><dt>Legal matter workspace</dt><dd>A restricted space that Legal sets up on an enterprise AI tool for <b>one matter</b>, where a named lawyer directs how AI is used. Protection comes from that direction, not from the space’s name, and the theory is untested for AI (KV-01).
+              <p class="uh-fit-h">What it can mean</p>
+              <ul class="uh-fit">
+                <li>Outside counsel sets up a restricted project in their enterprise AI tool for the Kestrel dispute. Associates and a company paralegal summarize deposition transcripts there at the partner’s direction.</li>
+                <li>Dana Ruiz asks a paralegal to review 400 reseller contracts for termination rights in a workspace opened for matter BW-LIT-2026-014, with access limited to the matter team.</li>
+                <li>A lawyer asks a sales lead to pull together the facts counsel needs to advise on an indemnity dispute, working in that matter’s space. The request is recorded.</li>
+              </ul>
+              <p class="uh-fit-h">What it doesn’t mean</p>
+              <ul class="uh-fit not">
+                <li>Legal’s own AI tool used for anything, like drafting the team’s holiday party email. The tool doesn’t make the use privileged.</li>
+                <li>A space someone named “Privileged” or “Legal”. A label is evidence, not protection (MK-01).</li>
+                <li>“Legal approved our AI rollout.” Blessing a tool isn’t directing a use for a matter.</li>
+                <li>A matter space the whole company can open, or one on terms that let the provider disclose what you send.</li>
+              </ul></dd></div>
             <div><dt>Team shared space</dt><dd>A department-wide or company-wide channel, project or knowledge base in an enterprise tool, where people post AI output for colleagues. The vendor’s contract still applies, but far more people can read it than need to.</dd></div>
             <div><dt>Local model</dt><dd>A model installed through Ollama on this computer. Nothing is sent to a provider.</dd></div>
           </dl>
           <h3 class="doc-h3" id="uh-env-one-vendor">One enterprise AI, several environments</h3>
-          <p>Enterprise AI, counsel workspace and team space aren’t really three different products. A company often has one contract and many spaces inside it. That’s why the tier belongs to the <b>space</b>, not the vendor, and why there’s no single “enterprise AI with everything” environment: it would have to take one tier for spaces that carry different risk.</p>
+          <p>Enterprise AI, a legal matter workspace and a team space aren’t really three different products. A company often has one contract and many spaces inside it. That’s why the tier belongs to the <b>space</b>, not the vendor, and why there’s no single “enterprise AI with everything” environment: it would have to take one tier for spaces that carry different risk.</p>
           <div class="uh-scroll"><table class="uh-table">
             <thead><tr><th>Inside one enterprise contract</th><th>Audience</th><th>Counsel direction</th><th>Tier</th></tr></thead>
             <tbody>
               <tr><td>General assistant for staff</td><td>need to know</td><td>No</td><td><b>partial</b></td></tr>
               <tr><td>The same assistant, after an attorney attests for this chat</td><td>need to know</td><td>Yes</td><td><b>protected</b></td></tr>
               <tr><td>Legal’s matter workspace</td><td>privileged circle</td><td>Yes</td><td><b>protected</b></td></tr>
-              <tr><td>Counsel-directed, but open to the whole company</td><td>broad internal</td><td>Yes</td><td><b>partial</b></td></tr>
+              <tr><td>A matter workspace, but open to the whole company</td><td>broad internal</td><td>Yes</td><td><b>partial</b></td></tr>
               <tr><td>Department-wide shared space</td><td>broad internal</td><td>No</td><td><b>exposed</b></td></tr>
             </tbody>
           </table></div>
@@ -799,6 +812,7 @@
               <tr data-route="POST /api/sessions/{session_id}/context"><td><code>POST /api/sessions/{id}/context</code></td><td>Add instructions or context, gated like a message.</td></tr>
               <tr data-route="DELETE /api/sessions/{session_id}/context/{item_id}"><td><code>DELETE /api/sessions/{id}/context/{item}</code></td><td>Remove an item. Taint stays.</td></tr>
               <tr data-route="POST /api/sessions/{session_id}/export"><td><code>POST /api/sessions/{id}/export</code></td><td>Re-check content, with taint, for a target.</td></tr>
+              <tr data-route="POST /api/sessions/{session_id}/reply"><td><code>POST /api/sessions/{id}/reply</code></td><td>Online only: record the answer from a model on the visitor's own computer, after the gate allowed the send.</td></tr>
               <tr data-route="POST /api/sessions/{session_id}/release"><td><code>POST /api/sessions/{id}/release</code></td><td>Attorney clears taint. Logged.</td></tr>
               <tr class="uh-group"><td colspan="2">Review and record</td></tr>
               <tr data-route="POST /api/reviews"><td><code>POST /api/reviews</code></td><td>Ask a lawyer.</td></tr>
@@ -810,8 +824,12 @@
               <tr data-route="POST /api/scenarios/{scenario_id}/load"><td><code>POST /api/scenarios/{id}/load</code></td><td>Open a test case in a fresh chat.</td></tr>
               <tr class="uh-group"><td colspan="2">People and sign-in</td></tr>
               <tr data-route="GET /api/me"><td><code>GET /api/me</code></td><td>The current user.</td></tr>
-              <tr data-route="POST /api/login"><td><code>POST /api/login</code></td><td>Sign in; sets the cookie.</td></tr>
-              <tr data-route="POST /api/logout"><td><code>POST /api/logout</code></td><td>Sign out.</td></tr>
+              <tr data-route="POST /api/login"><td><code>POST /api/login</code></td><td>Local demo: switch to someone on the roster; sets the cookie. Online it answers 404.</td></tr>
+              <tr data-route="POST /api/logout"><td><code>POST /api/logout</code></td><td>Local demo: sign out.</td></tr>
+              <tr data-route="POST /api/account/link"><td><code>POST /api/account/link</code></td><td>Online only: which email a one-time sign-up link is for.</td></tr>
+              <tr data-route="POST /api/account/signup"><td><code>POST /api/account/signup</code></td><td>Online only: choose a password from a sign-up link; signs you in.</td></tr>
+              <tr data-route="POST /api/account/signin"><td><code>POST /api/account/signin</code></td><td>Online only: email and password; sets a 14-day cookie.</td></tr>
+              <tr data-route="POST /api/account/signout"><td><code>POST /api/account/signout</code></td><td>Online only: sign out. Logged.</td></tr>
               <tr data-route="GET /api/people"><td><code>GET /api/people</code></td><td>The roster.</td></tr>
               <tr data-route="POST /api/people"><td><code>POST /api/people</code></td><td>Attorney adds a person.</td></tr>
               <tr data-route="POST /api/people/leave"><td><code>POST /api/people/leave</code></td><td>Attorney marks a departure.</td></tr>
@@ -1019,7 +1037,7 @@
         <details><summary>What’s the difference between my chat and the privilege log?</summary>
           <p>Your chat is the conversation, with every word, and you can reopen it. The log is the record of what the check decided: when, which tool, which light, which rules and who signed off, with a fingerprint in place of the words. It also records things that never appear in a chat, such as a Blocked message. Deleting a chat removes the words, but its log entries stay.</p></details>
         <details><summary>What do the environments look like in real life?</summary>
-          <p>A consumer chatbot is a personal AI account with no company contract. Enterprise AI is a company-licensed assistant with confidentiality terms, used without a lawyer’s direction. A counsel-directed workspace is a restricted space Legal sets up for a matter. A team shared space is a department-wide or company-wide area in an enterprise tool. One contract can contain several of these, so the rating belongs to the space, not the vendor. The <b>Under the hood</b> tab has examples.</p></details>
+          <p>A consumer chatbot is a personal AI account with no company contract. Enterprise AI is a company-licensed assistant with confidentiality terms, used without a lawyer’s direction. A legal matter workspace is a restricted space Legal sets up for one matter, where a named lawyer directs the AI use: for example, a paralegal reviewing contracts for a dispute at counsel’s request. A team shared space is a department-wide or company-wide area in an enterprise tool. One contract can contain several of these, so the rating belongs to the space, not the vendor. The <b>Under the hood</b> tab has examples.</p></details>
         <details><summary>What is the SHA-256 fingerprint in the privilege log?</summary>
           <p>It’s a 64-character code calculated from a message, stored in place of the message. The same text always gives the same code, one changed character gives a completely different one, and the code can’t be turned back into the words. So the log can show which text was checked without keeping it. It isn’t encryption, and someone could confirm a short, guessable message by hashing a guess. The <b>Under the hood</b> tab explains it and lets you try it.</p></details>
         <details><summary>Does Privileged read what I type?</summary>
@@ -1031,7 +1049,7 @@
         <details><summary>I marked it “Privileged &amp; Confidential.” Why isn’t it Blocked?</summary>
           <p>A label is a clue, not proof. Marking a lunch order “privileged” doesn’t make it privileged, and courts look past labels the same way. A label alone makes a message “possibly privileged,” which means <b>Review needed</b> at most tools, not a block.</p></details>
         <details><summary>Why does the same message get different lights in different tools?</summary>
-          <p>Because the risk depends on where it goes. A counsel-directed workspace with confidentiality terms keeps privilege intact; a consumer chatbot whose provider may share your data does not. Under <b>Technical details</b> in the side panel, <b>Same message, every destination</b> shows the light for every tool at once.</p></details>
+          <p>Because the risk depends on where it goes. A legal matter workspace, where counsel directs the use under confidentiality terms, is the setup most likely to keep privilege intact (untested for AI); a consumer chatbot whose provider may share your data does not. Under <b>Technical details</b> in the side panel, <b>Same message, every destination</b> shows the light for every tool at once.</p></details>
         <details><summary>Why is my whole chat marked, and how do I clear it?</summary>
           <p>Once privileged material enters a chat, everything the chat produces afterwards is derived from it, including the AI’s answers. The mark stays until a lawyer releases the chat. If you need a clean slate, start a new chat, or use <b>Ask a lawyer to release it</b>.</p></details>
         <details><summary>Why can’t I “send anyway” when something is Blocked?</summary>
@@ -1087,6 +1105,7 @@
     <section class="page-view hv" id="people-view" hidden>
       <header class="hv-head"><h1 class="hv-title">People</h1>
         <button class="btn primary" id="people-add" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add person</button></header>
+      <p class="hv-note" id="people-demo-note" hidden>Demo data: these are the fictional Bramblewood Networks staff and Pell &amp; Quarry LLP lawyers that the examples use, not real attorneys. The privilege check recognizes them in pasted emails. Your own account and role are separate.</p>
       <div class="hv-tabs" id="people-tabs" role="tablist" aria-label="Filter people"></div>
       <div class="hv-toolbar"><label class="hv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="people-search" type="search" placeholder="Search" aria-label="Search people" autocomplete="off"></label></div>
       <table class="hv-table" id="people-table"></table>
@@ -1177,13 +1196,14 @@
     <div class="modal-head">
       <div>
         <span class="badge yellow">Review needed</span>
-        <h2 id="yellow-title">Choose how to proceed</h2>
+        <h2 id="yellow-title">Check before sending</h2>
       </div>
       <button type="button" class="icon-btn" id="close-yellow" aria-label="Close">
         <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <p class="modal-expl" id="yellow-explanation"></p>
+    <div class="modal-expl"><span id="yellow-lead"></span>
+      <details class="modal-why"><summary>Why?</summary><p id="yellow-explanation"></p></details></div>
     <div class="tour-hint" id="modal-tour-hint" hidden></div>
 
     <!-- Attorneys confirm in their own name; everyone else asks a lawyer. -->
@@ -1200,7 +1220,7 @@
 
     <section class="choice" id="choice-ask">
       <div class="choice-head"><h3>Ask a lawyer</h3></div>
-      <p class="choice-sub">A lawyer looks at it. If they approve, it's sent for you and recorded in the privilege log.</p>
+      <p class="choice-sub">If they approve, it's sent for you.</p>
       <div class="field-col">
         <label for="ask-attorney">Lawyer</label>
         <select id="ask-attorney"></select>
@@ -1212,13 +1232,13 @@
 
     <section class="choice" id="choice-switch" hidden>
       <div class="choice-head"><h3>Use a protected workspace</h3></div>
-      <p class="choice-sub">Attestation can't make a consumer or broadly shared tool confidential. Send this to the Counsel-directed workspace instead.</p>
-      <button type="button" class="btn primary" id="do-switch">Switch to Counsel-directed workspace and send</button>
+      <p class="choice-sub">This tool can't be made confidential.</p>
+      <button type="button" class="btn primary" id="do-switch">Send to Legal matter workspace</button>
     </section>
 
     <section class="choice" id="choice-override">
       <h3>Send anyway</h3>
-      <p class="choice-sub">If you've checked and it isn't privileged, send it. Your reason is recorded in the privilege log.</p>
+      <p class="choice-sub">Not privileged? Pick a reason. It's logged.</p>
       <div class="inline-row">
         <select id="override-reason" aria-label="Reason"></select>
         <button type="button" class="btn" id="do-override">Send anyway</button>

@@ -5,6 +5,9 @@ on the roster takes one shared demo password (DEMO_PASSWORD; a real deployment w
 SSO). Signing in sets an HttpOnly session cookie; the server reads the person from it on
 every request. Tests run with
 AUTH_MODE=header and say who they are in an X-User header instead.
+Online (HOSTED=true, D-056) none of that applies: everyone signs in to their own account
+(app/accounts.py), the access gate puts it on the request, and that is who they are. There
+is no default account and no switching.
 Permissions are enforced on the server: only an attorney (current role) may confirm
 counsel direction, release a chat, decide review items, or change the roster and keys.
 """
@@ -80,6 +83,11 @@ def user_for_token(token: str | None) -> dict | None:
 
 
 def current_user(request: Request) -> dict:
+    if get_settings().hosted:
+        account = getattr(request.state, "account", None)
+        if account is None:  # the gate lets no one through without one; this is a second lock
+            raise HTTPException(401, "Sign in first.")
+        return account
     if get_settings().auth_mode == "header":
         name = request.headers.get("X-User", DEFAULT_USER).strip()
         match = next((u for u in users() if u["name"].lower() == name.lower()), None)

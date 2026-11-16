@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from app.config import get_settings
 from app.db import connect
+from app import workspace
 from app.models import Verdict
 
 COLUMNS = [
@@ -40,8 +41,8 @@ def log(
     connect(settings.db_path).execute(
         """INSERT INTO audit_log (timestamp, session_id, destination_id, light, action_taken, rule_ids,
            element_scores, attesting_attorney, matter_id, redaction_applied, content_sha256, raw_text, override_reason,
-           model_note)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           model_note, owner)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
             session_id,
@@ -57,13 +58,15 @@ def log(
             text if settings.audit_raw_text_debug else None,
             override_reason,
             verdict.model_note if verdict else None,  # D-030 downgrade, log-safe (no content)
+            workspace.current(),  # hosted mode: whose workspace (D-052); NULL locally
         ),
     )
 
 
 def rows(limit: int = 500) -> list[dict]:
+    cond, params = workspace.where()  # online, only this person's rows
     cur = connect(get_settings().db_path).execute(
-        f"SELECT {', '.join(COLUMNS)} FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
+        f"SELECT {', '.join(COLUMNS)} FROM audit_log WHERE {cond} ORDER BY id DESC LIMIT ?", (*params, limit)
     )
     return [dict(r) for r in cur.fetchall()]
 

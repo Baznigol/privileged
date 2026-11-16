@@ -37,21 +37,21 @@ Screen: the empty chat, "How can I help, Tom?"
 
 1. Destination picker: **Simulated consumer chatbot**.
 2. Press Option+1 to fill in the counsel's-advice email. The light in the composer turns **Blocked** as you type.
-3. Press Send. One line appears above the composer: *"Not sent. Sending this to Simulated consumer chatbot could waive privilege."*
-4. Click **Options**. The side panel quotes the words behind each reason: a lawyer is involved ("Dana Ruiz"), it gives legal advice ("My advice"), and the tool's terms let the provider disclose what you send.
+3. Press Send. One line appears on top of the composer: *"Not sent. This could waive privilege."*
+4. Click **Why?**. The side panel quotes the words behind each reason: a lawyer is involved ("Dana Ruiz"), it gives legal advice ("My advice"), and the tool's terms let the provider disclose what you send.
 
 > "It reads the message the way counsel would: is a lawyer involved, is it legal advice, was it kept confidential. And it knows this tool's terms allow disclosure, which was the fact that mattered in *Heppner*."
 
 ## 2. The fix: a protected workspace (20 s)
 
-1. In the "Not sent" line, click **Use counsel workspace**.
+1. In the "Not sent" line, click **Use legal matter workspace**.
 2. It sends; the light is **Clear**. The reply streams in (about 6 s; keep talking).
 
 > "Same words, different destination. Enterprise terms plus documented counsel direction make it protected. It doesn't just say no; it gives the safe way to do the work."
 
 ## 3. The derived-content trap: session taint (35 s)
 
-1. Press Option+2 for the request and send it: *Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.* It's **Clear** (still the counsel workspace), and the AI drafts the note (about 5 s).
+1. Press Option+2 for the request and send it: *Draft a two-sentence note to Kestrel's procurement team proposing we cap indemnity at 2x annual fees.* It's **Clear** (still the legal matter workspace), and the AI drafts the note (about 5 s).
 2. Point at the note: it doesn't mention a lawyer, legal advice or privilege. On its own it reads like ordinary business email.
 3. On that reply, click **Export** → **Team shared space**.
 4. **Blocked**, citing **TT-01**: the note was derived from counsel's advice in this chat, and the space is open to the whole company.
@@ -96,7 +96,7 @@ Tested 2026-10-28 with the network cut. What happens without a change:
 | | No network (fails at once) | Hanging network (captive portal, bad Wi-Fi) |
 |---|---|---|
 | The light | Correct for the demo email: the rules alone already find it likely privileged | Same, but each check waits about 6 s first |
-| Send to the counsel workspace (beat 2) | **Review needed** ("could not verify"), not Clear. The fail-safe works, but it spoils the beat | Same |
+| Send to the legal matter workspace (beat 2) | **Review needed** ("could not verify"), not Clear. The fail-safe works, but it spoils the beat | Same |
 | A chat reply | "(No reply: the AI service couldn't be reached…)" | Same, after about 10 s |
 
 So don't push through. Switch to offline mode, which takes about ten seconds:
@@ -114,7 +114,7 @@ In offline mode all five beats give the same lights as the script, instantly, be
 
 > "I'm offline, so the check runs on fixed rules alone, with nothing leaving this laptop. That matters, because sending a message to a checker is itself a disclosure."
 
-**For a real reply offline:** if Ollama is running with a model that loads (llama3.2 on this laptop), the Blocked line in beat 1 also offers **Send it to … on this device**, naming the model. Use that instead of the counsel workspace in beat 2. It's protected because nothing leaves the machine, and the local model writes a real answer (slower: allow 10–20 s).
+**For a real reply offline:** if Ollama is running with a model that loads (llama3.2 on this laptop), the Blocked line in beat 1 also offers **Send it to … on this device**, naming the model. Use that instead of the legal matter workspace in beat 2. It's protected because nothing leaves the machine, and the local model writes a real answer (slower: allow 10–20 s).
 
 To go back online, restart with `scripts/demo.sh`. Either restart starts the demo empty, so redo the beats from the top.
 

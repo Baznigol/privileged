@@ -17,6 +17,14 @@
       "runtimeExecutable": "scripts/demo.sh",
       "runtimeArgs": [],
       "port": 8001
+    },
+    {
+      "name": "privileged-demo-offline",
+      "runtimeExecutable": "scripts/demo.sh",
+      "runtimeArgs": [
+        "--offline"
+      ],
+      "port": 8001
     }
   ]
 }
