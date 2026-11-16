@@ -1,13 +1,16 @@
 """Real accounts for the online version (D-056).
 
-Online (HOSTED=true), only people whose email Richard has added can get in, and each person
-is only themselves: one account, one role (attorney or employee), set by Richard.
+Online (HOSTED=true), only people whose email Richard has added can get in. Each account
+has the role Richard gives it (attorney or employee) and its own team: the owner can add
+attorneys and employees and switch between them (app/team.py, D-057).
 
 How someone joins:
   1. Richard adds their email:            python -m app.accounts add pat@example.com "Pat Lee" employee
      That prints a one-time sign-up link (valid 7 days). Richard sends it to them himself,
      which is what proves the email is theirs: no email service is involved.
-  2. They open the link, see their email, and choose a password on the sign-up page.
+  2. They open the link, see their email, and choose a password on the sign-up page. Or,
+     simpler (D-058): they choose Create account on the sign-in page, type their email and a
+     password twice. Only an email on the list can do that, and only once.
   3. From then on they sign in with email and password on /signin.
 A forgotten password works the same way: `link <email>` makes a new sign-up link; using it
 sets a new password and signs out every browser that person was signed in on.
@@ -130,18 +133,33 @@ def password_problem(password: str, email: str = "") -> str | None:
 
 # ---- accounts (managed by Richard) ----
 
+# What people say about themselves on the welcome screen (D-061): the label, and the role it gives.
+# Only an attorney's answer gives the attorney role; everything else is the least-privileged one.
+PROFILE_KINDS = {
+    "in_house_attorney": ("In-house attorney", "attorney"),
+    "outside_counsel": ("Outside counsel", "attorney"),
+    "legal_staff": ("Legal staff", "employee"),
+    "business_employee": ("Employee", "employee"),
+    "independent": ("Individual", "employee"),
+}
+
+
 def _public(row) -> dict:
-    """An account as the app uses it: name, role and email. Never the hashes."""
-    return {"id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"],
-            "title": "Attorney" if row["role"] == "attorney" else "Employee"}
+    """An account as the app uses it: name, role, email and profile. Never the hashes."""
+    kind = row["profile_kind"]
+    title = PROFILE_KINDS[kind][0] if kind in PROFILE_KINDS else ("Attorney" if row["role"] == "attorney" else "Employee")
+    return {"id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"], "title": title,
+            "onboarded": kind is not None, "kind": kind, "organization": row["organization"]}
 
 
 def get_by_email(email: str):
     return _db().execute("SELECT * FROM accounts WHERE email = ?", (normalize_email(email),)).fetchone()
 
 
-def add(email: str, name: str, role: str) -> tuple[dict, str]:
-    """Allow an email in. Returns (account, sign-up link token)."""
+def add(email: str, name: str, role: str = "employee") -> tuple[dict, str]:
+    """Allow an email in. Returns (account, sign-up link token).
+
+    The role here is only a placeholder: the person's own answer on the welcome screen sets it (D-061)."""
     email = normalize_email(email)
     if not EMAIL_RE.match(email):
         raise AccountError(f"\"{email}\" doesn't look like an email address.")
@@ -171,7 +189,7 @@ def new_link(email: str) -> str:
 
 
 def list_all() -> list[dict]:
-    rows = _db().execute("SELECT id, email, name, role, status, created_at, activated_at, last_seen FROM accounts "
+    rows = _db().execute("SELECT id, email, name, role, profile_kind, organization, status, created_at, activated_at, last_seen FROM accounts "
                          "ORDER BY created_at").fetchall()
     return [dict(r) for r in rows]
 
@@ -184,6 +202,34 @@ def set_role(email: str, role: str) -> None:
         raise AccountError(f"No account for {normalize_email(email)}.")
     _db().execute("UPDATE accounts SET role = ? WHERE id = ?", (role, row["id"]))
     log_event(f"role_set_{role}", account_id=row["id"], email=row["email"])
+
+
+def set_profile(account_id: str, kind: str, organization: str = "", name: str = "") -> dict:
+    """The welcome-screen answer: who the person is. Once only; after that Richard changes it (D-061)."""
+    row = _db().execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    if row is None:
+        raise AccountError("No such account.")
+    if row["profile_kind"] is not None:
+        raise AccountError("Your profile is already set. Ask the person who invited you to change it.")
+    if kind not in PROFILE_KINDS:
+        raise AccountError("Choose what describes you.")
+    organization = " ".join(organization.split())[:120] if kind != "independent" else ""
+    name = " ".join(name.split()) or row["name"]
+    if len(name) > 80:
+        raise AccountError("That name is too long.")
+    _db().execute("UPDATE accounts SET profile_kind = ?, organization = ?, name = ?, role = ? WHERE id = ?",
+                  (kind, organization or None, name, PROFILE_KINDS[kind][1], account_id))
+    log_event(f"profile_set_{kind}", account_id=account_id, email=row["email"])
+    return _public(_db().execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone())
+
+
+def reset_profile(email: str) -> None:
+    """Let the person answer the welcome screen again."""
+    row = get_by_email(email)
+    if row is None:
+        raise AccountError(f"No account for {normalize_email(email)}.")
+    _db().execute("UPDATE accounts SET profile_kind = NULL, organization = NULL WHERE id = ?", (row["id"],))
+    log_event("profile_reset", account_id=row["id"], email=row["email"])
 
 
 def disable(email: str) -> None:
@@ -248,10 +294,47 @@ def complete_signup(token: str, password: str, ip: str | None = None) -> tuple[d
     return _public(get_by_email(row["email"])), _new_session(row["id"])
 
 
+def register(email: str, password: str, ip: str | None = None) -> tuple[dict, str]:
+    """Create your account from the sign-in page: an email on the list chooses its own password.
+
+    Richard asked for a regular sign-up page (D-058), so no link is needed. The trade-off: the
+    list is what keeps strangers out, and whoever uses a listed email first sets its password.
+    Once a password is set, this refuses; a reset still takes a link from Richard."""
+    row = get_by_email(email)
+    if row is None or row["status"] == "disabled":
+        log_event("register_refused", account_id=row["id"] if row else None, email=normalize_email(email)[:200], ip=ip)
+        raise AccountError("This email isn't on the invite list. Ask the person who invited you to add it.")
+    if row["password_hash"] or row["status"] == "active":  # active: already in, by password, Google or Apple
+        raise AccountError("This email already has an account. Sign in instead.")
+    if problem := password_problem(password, row["email"]):
+        raise AccountError(problem)
+    _db().execute("UPDATE accounts SET password_hash = ?, status = 'active', setup_sha256 = NULL, setup_expires = NULL, "
+                  "activated_at = ? WHERE id = ? AND password_hash IS NULL",
+                  (hash_password(password), _iso(_now()), row["id"]))
+    log_event("signed_up", account_id=row["id"], email=row["email"], ip=ip)
+    return _public(get_by_email(row["email"])), _new_session(row["id"])
+
+
+def sign_in_with(provider: str, email: str, ip: str | None = None) -> tuple[dict, str]:
+    """Google or Apple has verified this email (app/social.py, D-059). The invite list still decides."""
+    row = get_by_email(email)
+    if row is None or row["status"] == "disabled":
+        log_event(f"{provider}_refused", account_id=row["id"] if row else None, email=normalize_email(email)[:200], ip=ip)
+        raise AccountError("This email isn't on the invite list. Ask the person who invited you to add it.")
+    if row["status"] == "invited":  # first visit: signing in with Google or Apple creates the account
+        _db().execute("UPDATE accounts SET status = 'active', setup_sha256 = NULL, setup_expires = NULL, "
+                      "activated_at = COALESCE(activated_at, ?) WHERE id = ?", (_iso(_now()), row["id"]))
+    log_event(f"signed_in_{provider}", account_id=row["id"], email=row["email"], ip=ip)
+    return _public(get_by_email(row["email"])), _new_session(row["id"])
+
+
 def sign_in(email: str, password: str, ip: str | None = None) -> tuple[dict, str]:
     """Email and password → (account, session token). Same answer for a wrong email or a wrong password."""
     row = get_by_email(email)
     ok = check_password(password, row["password_hash"] if row else _dummy_hash())
+    if row is not None and row["status"] == "invited":
+        log_event("sign_in_failed", account_id=row["id"], email=row["email"], ip=ip)
+        raise AccountError("You haven't created a password yet. Choose Create account.")
     if row is None or not ok or row["status"] != "active":
         log_event("sign_in_failed", account_id=row["id"] if row else None, email=normalize_email(email)[:200], ip=ip)
         raise AccountError("That email or password isn't right.")
@@ -294,11 +377,6 @@ def touch(account_id: str) -> None:
     _db().execute("UPDATE accounts SET last_seen = ? WHERE id = ?", (_iso(_now()), account_id))
 
 
-def active_attorneys() -> list[dict]:
-    rows = _db().execute("SELECT * FROM accounts WHERE status = 'active' AND role = 'attorney' ORDER BY name").fetchall()
-    return [_public(r) for r in rows]
-
-
 # ---- command line ----
 
 def _drop_root() -> None:
@@ -322,16 +400,16 @@ def _link_url(token: str) -> str:
 
 def _main(argv: list[str]) -> int:
     _drop_root()
-    usage = ('usage: python -m app.accounts add <email> "<Name>" attorney|employee | link <email> | list | '
-             'role <email> attorney|employee | disable <email> | enable <email> | log [<email>]')
+    usage = ('usage: python -m app.accounts add <email> "<Name>" | link <email> | list | '
+             'role <email> attorney|employee | profile-reset <email> | disable <email> | enable <email> | log [<email>]')
     if not argv:
         print(usage)
         return 2
     cmd, args = argv[0], argv[1:]
     try:
-        if cmd == "add" and len(args) == 3:
-            account, token = add(args[0], args[1], args[2])
-            print(f"Added {account['name']} <{account['email']}> as {account['role']}.")
+        if cmd == "add" and len(args) in (2, 3):
+            account, token = add(*args)
+            print(f"Added {account['name']} <{account['email']}>. They choose what they are on their first sign-in.")
             print(f"Sign-up link (valid {LINK_DAYS} days, works once):\n  {_link_url(token)}")
             print("It is shown only this once. Send it to them yourself, privately.")
         elif cmd == "link" and len(args) == 1:
@@ -341,10 +419,14 @@ def _main(argv: list[str]) -> int:
         elif cmd == "list" and not args:
             for r in list_all():
                 seen = r["last_seen"] or "never"
-                print(f"{r['email']:<34} {r['name']:<24} {r['role']:<9} {r['status']:<9} last seen {seen}")
+                kind = r["profile_kind"] or "(not answered)"
+                print(f"{r['email']:<34} {r['name']:<24} {r['role']:<9} {kind:<18} {r['status']:<9} last seen {seen}")
         elif cmd == "role" and len(args) == 2:
             set_role(args[0], args[1])
             print(f"{normalize_email(args[0])} is now {args[1]}.")
+        elif cmd == "profile-reset" and len(args) == 1:
+            reset_profile(args[0])
+            print(f"{normalize_email(args[0])} will see the welcome screen again at their next visit.")
         elif cmd == "disable" and len(args) == 1:
             disable(args[0])
             print(f"{normalize_email(args[0])} can no longer sign in.")

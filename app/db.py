@@ -68,11 +68,22 @@ CREATE TABLE IF NOT EXISTS accounts (       -- online only (D-056): the people R
     setup_expires TEXT,
     created_at TEXT NOT NULL,
     activated_at TEXT,
-    last_seen TEXT
+    last_seen TEXT,
+    profile_kind TEXT,                   -- the person's own answer on the welcome screen (D-061); NULL until then
+    organization TEXT
 );
 CREATE TABLE IF NOT EXISTS account_sessions (
     token_sha256 TEXT PRIMARY KEY,       -- fingerprint of the sign-in cookie
     account_id TEXT NOT NULL REFERENCES accounts(id),
+    created_at TEXT NOT NULL,
+    acting_as TEXT                       -- the team member this sign-in is acting as (NULL: the owner)
+);
+CREATE TABLE IF NOT EXISTS team_members (   -- online only (D-057): the people an account's owner added
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    name TEXT NOT NULL,
+    title TEXT NOT NULL,
+    role TEXT NOT NULL,                  -- 'attorney' | 'employee'
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS account_events (
@@ -137,6 +148,12 @@ def connect(path: Path) -> sqlite3.Connection:
                 for table in ("sessions", "reviews", "audit_log"):
                     if "owner" not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN owner TEXT")
+                acols = {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}
+                for col in ("profile_kind", "organization"):
+                    if col not in acols:
+                        conn.execute(f"ALTER TABLE accounts ADD COLUMN {col} TEXT")
+                if "acting_as" not in {r[1] for r in conn.execute("PRAGMA table_info(account_sessions)")}:
+                    conn.execute("ALTER TABLE account_sessions ADD COLUMN acting_as TEXT")
                 _ready.add(path)
         conns[path] = conn
     return conn

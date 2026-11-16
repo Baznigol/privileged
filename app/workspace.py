@@ -28,6 +28,22 @@ def reset_current(token) -> None:
     _current.reset(token)
 
 
+_account: ContextVar[dict | None] = ContextVar("account", default=None)
+
+
+def current_account() -> dict | None:
+    """The signed-in account (online only), for code that has no request at hand."""
+    return _account.get()
+
+
+def set_account(account: dict | None):
+    return _account.set(account)
+
+
+def reset_account(token) -> None:
+    _account.reset(token)
+
+
 def where(column: str = "owner") -> tuple[str, tuple]:
     """A SQL condition and its parameters that limit rows to the current workspace ("1=1" locally)."""
     owner = current()

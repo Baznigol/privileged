@@ -6,10 +6,10 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import access, accounts, ai_settings, audit, demo, roster_admin, gate, reviews, taint, workspace
+from app import access, accounts, ai_settings, audit, demo, roster_admin, gate, reviews, social, taint, team, workspace
 from app.config import ROOT, get_legal_team, get_settings, hosted_problems
 from app.destinations import LOCAL_PREFIX, all_destinations, get_destination, tier_for
 from app.models import (
@@ -72,12 +72,13 @@ def _check_destination(destination_id: str) -> None:
 def _attorneys() -> list[str]:
     """Attorneys who can attest today: current attorney role only (not legal staff, not former).
 
-    Online (D-056), that's the people with an attorney account, never the fictional roster:
-    only a real, signed-in attorney confirms anything. The roster still drives the detector."""
+    Online (D-057), that's the attorneys on the signed-in account's own team, never the
+    fictional roster. The roster still drives the detector."""
     from app.detector.people import load_roster
 
     if get_settings().hosted:
-        return [a["name"] for a in accounts.active_attorneys()]
+        account = workspace.current_account()
+        return [p["name"] for p in team.members(account) if p["role"] == "attorney"] if account else []
 
     return [p.name for p in load_roster().people if (r := p.role_at(None)) and r.role == "attorney"]
 
@@ -169,15 +170,10 @@ class ReviewDecision(BaseModel):
 # ---- API ----
 
 def _visible_users(request: Request) -> list[dict]:
-    """Who the page may list. Locally: the demo roster, for switching. Online: only the
-    attorneys (for Ask a lawyer) and yourself; no emails, and no one else's account."""
+    """Who you can switch to. Locally: the demo roster. Online: your account's own team (D-057)."""
     if not get_settings().hosted:
         return users()
-    me = current_user(request)
-    people = [{k: a[k] for k in ("name", "title", "role")} for a in accounts.active_attorneys()]
-    if me["role"] != "attorney":
-        people.append({k: me[k] for k in ("name", "title", "role")})
-    return people
+    return [{k: p[k] for k in ("name", "title", "role")} for p in team.members(request.state.account)]
 
 
 @app.get("/api/config")
@@ -460,6 +456,38 @@ def signup_page() -> FileResponse:
     return FileResponse(WEB_DIR / "signup.html")
 
 
+@app.get("/privacy")
+def privacy_page() -> FileResponse:
+    """What the online version keeps (needed for Google sign-in's consent screen, D-060)."""
+    _online_only()
+    return FileResponse(WEB_DIR / "privacy.html")
+
+
+@app.get("/welcome", response_model=None)
+def welcome_page(request: Request) -> FileResponse | RedirectResponse:
+    """The first screen after signing up: who you are (D-061). Shown once."""
+    _online_only()
+    if request.state.account["onboarded"]:
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(WEB_DIR / "welcome.html")
+
+
+class ProfileRequest(BaseModel):
+    kind: str = Field(max_length=40)
+    organization: str = Field(default="", max_length=200)
+    name: str = Field(default="", max_length=200)
+
+
+@app.post("/api/account/profile")
+def account_profile(req: ProfileRequest, request: Request) -> dict:
+    _online_only()
+    try:
+        account = accounts.set_profile(request.state.account["id"], req.kind, req.organization, req.name)
+    except accounts.AccountError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"name": account["name"], "role": account["role"], "title": account["title"]}
+
+
 @app.post("/api/account/signin")
 def account_signin(req: SignInRequest, request: Request, response: Response) -> dict:
     """Online only (D-056): email and password → a 14-day sign-in cookie."""
@@ -470,6 +498,25 @@ def account_signin(req: SignInRequest, request: Request, response: Response) -> 
     except accounts.AccountError as exc:
         access.record_failure(request, req.email)
         raise HTTPException(401, str(exc))
+    _set_account_cookie(response, token)
+    return account
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/account/register")
+def account_register(req: RegisterRequest, request: Request, response: Response) -> dict:
+    """Online only (D-058): an email on the invite list creates its account with its own password."""
+    _online_only()
+    access.check_attempts(request, req.email)
+    try:
+        account, token = accounts.register(req.email, req.password, ip=access.client_ip(request))
+    except accounts.AccountError as exc:
+        access.record_failure(request, req.email)
+        raise HTTPException(400, str(exc))
     _set_account_cookie(response, token)
     return account
 
@@ -498,6 +545,90 @@ def account_signup(req: SignUpRequest, request: Request, response: Response) -> 
         raise HTTPException(400, str(exc))
     _set_account_cookie(response, token)
     return account
+
+
+class ActRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+# ---- Sign in with Google or Apple (D-059) ----
+
+@app.get("/api/account/providers")
+def account_providers() -> dict:
+    """Which sign-in buttons to show: only providers whose credentials are set."""
+    _online_only()
+    return social.available()
+
+
+def _provider_or_404(name: str) -> social.Provider:
+    provider = social.PROVIDERS.get(name)
+    if provider is None or not social.configured(provider):
+        raise HTTPException(404, "Not found")
+    return provider
+
+
+@app.get("/auth/{name}")
+def social_start(name: str, request: Request) -> RedirectResponse:
+    _online_only()
+    access.check_attempts(request)
+    provider = _provider_or_404(name)
+    url, cookie = social.start(provider)
+    response = RedirectResponse(url, status_code=303)
+    # SameSite=None so the cookie comes back on Apple's cross-site form POST; HttpOnly and Secure as always.
+    response.set_cookie(social.STATE_COOKIE, cookie, httponly=True, secure=True, samesite="none",
+                        max_age=social.STATE_MINUTES * 60, path="/auth/")
+    return response
+
+
+async def _social_finish(provider: social.Provider, request: Request, code: str | None, state: str | None) -> RedirectResponse:
+    from starlette.concurrency import run_in_threadpool
+
+    ip = access.client_ip(request)
+    try:
+        # The code exchange and key fetch are network calls: keep them off the event loop.
+        email = await run_in_threadpool(social.finish, provider, code=code, state=state,
+                                        cookie=request.cookies.get(social.STATE_COOKIE))
+        _, token = accounts.sign_in_with(provider.name, email, ip=ip)
+    except social.SocialError:
+        access.record_failure(request)
+        accounts.log_event(f"{provider.name}_failed", ip=ip)
+        response = RedirectResponse("/signin?error=failed", status_code=303)
+    except accounts.AccountError:  # a verified email that isn't on the list (logged by sign_in_with)
+        access.record_failure(request)
+        response = RedirectResponse("/signin?error=not_listed", status_code=303)
+    else:
+        response = RedirectResponse("/", status_code=303)
+        _set_account_cookie(response, token)
+    response.delete_cookie(social.STATE_COOKIE, path="/auth/")
+    return response
+
+
+@app.get("/auth/google/callback")
+async def google_callback(request: Request, code: str | None = None, state: str | None = None) -> RedirectResponse:
+    _online_only()
+    return await _social_finish(_provider_or_404("google"), request, code, state)
+
+
+@app.post("/auth/apple/callback")
+async def apple_callback(request: Request) -> RedirectResponse:
+    """Apple POSTs the code as a form. Parsed by hand: no form-parsing package needed."""
+    from urllib.parse import parse_qs
+
+    _online_only()
+    form = parse_qs((await request.body()).decode("utf-8", "replace")[:20_000])
+    first = lambda k: (form.get(k) or [None])[0]  # noqa: E731
+    return await _social_finish(_provider_or_404("apple"), request, first("code"), first("state"))
+
+
+@app.post("/api/account/act")
+def account_act(req: ActRequest, request: Request) -> dict:
+    """Online only (D-057): switch to someone on your own team. No password: it's your account."""
+    _online_only()
+    try:
+        team.act_as(request.state.account, request.cookies.get(access.ACCOUNT_COOKIE, ""), req.name)
+    except team.TeamError as exc:
+        raise HTTPException(400, str(exc))
+    return current_user(request)
 
 
 @app.post("/api/account/signout")
@@ -536,13 +667,25 @@ def logout(request: Request, response: Response) -> dict:
 
 
 @app.get("/api/people")
-def list_people() -> list[dict]:
-    return roster_admin.list_people()
+def list_people(request: Request) -> list[dict]:
+    """The roster. Online (D-057), your team first, then the fictional demo roster, marked as such."""
+    if not get_settings().hosted:
+        return roster_admin.list_people()
+    mine = [{"name": p["name"], "email": None, "title": p["title"], "firm": None, "since": None, "left": None,
+             "kind": "attorney" if p["role"] == "attorney" else "business", "current": True, "team": True,
+             "owner": p["owner"]} for p in team.members(request.state.account)]
+    return mine + [{**p, "demo": True} for p in roster_admin.list_people()]
 
 
 @app.post("/api/people")
 def add_person(req: PersonCreate, request: Request) -> dict:
-    _refuse_online("the people on the roster")
+    if get_settings().hosted:  # online: add to your own team, as attorney or employee (D-057)
+        role = "attorney" if req.kind in ("attorney", "outside_counsel") else "employee"
+        try:
+            p = team.add(request.state.account, name=req.name, title=req.title, role=role)
+        except team.TeamError as exc:
+            raise HTTPException(400, str(exc))
+        return {**p, "kind": "attorney" if role == "attorney" else "business", "team": True}
     require_attorney(current_user(request), "add people to the roster")
     try:
         return roster_admin.add_person(**req.model_dump())
@@ -552,7 +695,12 @@ def add_person(req: PersonCreate, request: Request) -> dict:
 
 @app.post("/api/people/leave")
 def person_left(req: PersonLeave, request: Request) -> dict:
-    _refuse_online("the people on the roster")
+    if get_settings().hosted:  # online: remove someone from your own team (D-057)
+        try:
+            team.remove(request.state.account, req.name)
+        except team.TeamError as exc:
+            raise HTTPException(400, str(exc))
+        return {"ok": True}
     user = current_user(request)
     require_attorney(user, "change the roster")
     try:
@@ -591,22 +739,11 @@ def decide_review(review_id: int, req: ReviewDecision, request: Request) -> dict
     user = current_user(request)
     require_attorney(user, "decide reviews")
     try:
-        item = reviews.get(review_id, any_workspace=True)
+        item = reviews.get(review_id)
     except KeyError:
         raise HTTPException(404, "Unknown review")
     if item["status"] != "pending":
         raise HTTPException(409, "Already decided")
-    # Online, the request may come from another account: act on that person's chat, and log it
-    # in their privilege log (D-056). Locally there are no workspaces and this changes nothing.
-    token = workspace.set_current(item["owner"]) if get_settings().hosted else None
-    try:
-        return _decide(review_id, item, req, user)
-    finally:
-        if token is not None:
-            workspace.reset_current(token)
-
-
-def _decide(review_id: int, item: dict, req: ReviewDecision, user: dict) -> dict:
     result = None
     if req.decision == "approve" and item["kind"] in ("message", "release"):
         if not req.matter_id or (err := _validate_attestation(user["name"], req.matter_id)):

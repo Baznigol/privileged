@@ -826,13 +826,17 @@
               <tr data-route="GET /api/me"><td><code>GET /api/me</code></td><td>The current user.</td></tr>
               <tr data-route="POST /api/login"><td><code>POST /api/login</code></td><td>Local demo: switch to someone on the roster; sets the cookie. Online it answers 404.</td></tr>
               <tr data-route="POST /api/logout"><td><code>POST /api/logout</code></td><td>Local demo: sign out.</td></tr>
+              <tr data-route="GET /api/account/providers"><td><code>GET /api/account/providers</code></td><td>Online only: which of Google and Apple sign-in are set up. Their sign-in itself runs at <code>/auth/google</code> and <code>/auth/apple</code>.</td></tr>
+              <tr data-route="POST /api/account/register"><td><code>POST /api/account/register</code></td><td>Online only: an email on the invite list creates its account with its own password.</td></tr>
               <tr data-route="POST /api/account/link"><td><code>POST /api/account/link</code></td><td>Online only: which email a one-time sign-up link is for.</td></tr>
               <tr data-route="POST /api/account/signup"><td><code>POST /api/account/signup</code></td><td>Online only: choose a password from a sign-up link; signs you in.</td></tr>
+              <tr data-route="POST /api/account/profile"><td><code>POST /api/account/profile</code></td><td>Online only: the welcome-screen answer (attorney, legal staff, employee…); sets the role, once.</td></tr>
               <tr data-route="POST /api/account/signin"><td><code>POST /api/account/signin</code></td><td>Online only: email and password; sets a 14-day cookie.</td></tr>
+              <tr data-route="POST /api/account/act"><td><code>POST /api/account/act</code></td><td>Online only: switch to someone on your account's team. No password.</td></tr>
               <tr data-route="POST /api/account/signout"><td><code>POST /api/account/signout</code></td><td>Online only: sign out. Logged.</td></tr>
-              <tr data-route="GET /api/people"><td><code>GET /api/people</code></td><td>The roster.</td></tr>
-              <tr data-route="POST /api/people"><td><code>POST /api/people</code></td><td>Attorney adds a person.</td></tr>
-              <tr data-route="POST /api/people/leave"><td><code>POST /api/people/leave</code></td><td>Attorney marks a departure.</td></tr>
+              <tr data-route="GET /api/people"><td><code>GET /api/people</code></td><td>The roster. Online: your team, then the demo roster.</td></tr>
+              <tr data-route="POST /api/people"><td><code>POST /api/people</code></td><td>Attorney adds a person. Online: anyone adds to their own team.</td></tr>
+              <tr data-route="POST /api/people/leave"><td><code>POST /api/people/leave</code></td><td>Attorney marks a departure. Online: remove someone from your team.</td></tr>
               <tr class="uh-group"><td colspan="2">AI model settings (changes are attorney-only)</td></tr>
               <tr data-route="GET /api/settings/ai"><td><code>GET /api/settings/ai</code></td><td>Current status. Never returns a key.</td></tr>
               <tr data-route="PUT /api/settings/ai/key"><td><code>PUT /api/settings/ai/key</code></td><td>Save a key to <code>.env</code>.</td></tr>
@@ -1105,7 +1109,7 @@
     <section class="page-view hv" id="people-view" hidden>
       <header class="hv-head"><h1 class="hv-title">People</h1>
         <button class="btn primary" id="people-add" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add person</button></header>
-      <p class="hv-note" id="people-demo-note" hidden>Demo data: these are the fictional Bramblewood Networks staff and Pell &amp; Quarry LLP lawyers that the examples use, not real attorneys. The privilege check recognizes them in pasted emails. Your own account and role are separate.</p>
+      <p class="hv-note" id="people-demo-note" hidden><b>Your team</b> is the people you add: switch to any of them from the menu at the bottom left to try the attorney or the employee side. <b>Demo roster</b> is the fictional Bramblewood Networks staff and Pell &amp; Quarry LLP lawyers the examples use, not real attorneys; the privilege check recognizes them in pasted emails.</p>
       <div class="hv-tabs" id="people-tabs" role="tablist" aria-label="Filter people"></div>
       <div class="hv-toolbar"><label class="hv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="people-search" type="search" placeholder="Search" aria-label="Search people" autocomplete="off"></label></div>
       <table class="hv-table" id="people-table"></table>
@@ -1177,10 +1181,12 @@
         <label for="person-firm">Firm</label>
         <input id="person-firm" maxlength="120" placeholder="e.g. Pell &amp; Quarry LLP">
       </div>
-      <label for="person-email">Email <span class="muted">(optional)</span></label>
-      <input id="person-email" type="email" maxlength="200" placeholder="name@bramblewood.example">
-      <label for="person-start">Start date</label>
-      <input id="person-start" type="date">
+      <div id="person-roster-fields">
+        <label for="person-email">Email <span class="muted">(optional)</span></label>
+        <input id="person-email" type="email" maxlength="200" placeholder="name@bramblewood.example">
+        <label for="person-start">Start date</label>
+        <input id="person-start" type="date">
+      </div>
     </div>
     <p class="error" id="person-error" hidden></p>
     <div class="modal-foot">

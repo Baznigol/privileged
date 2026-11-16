@@ -34,14 +34,8 @@ def create(*, kind: str, session_id: str, requester: str, assigned_to: str | Non
     return get(cur.lastrowid)
 
 
-def _scope(any_workspace: bool) -> tuple[str, tuple]:
-    """Online, attorneys see review requests from every account (D-056): asking a lawyer has to
-    reach a lawyer. Everyone else, and every other table, stays within their own workspace."""
-    return ("1=1", ()) if any_workspace else workspace.where()
-
-
-def get(review_id: int, any_workspace: bool = False) -> dict:
-    cond, params = _scope(any_workspace)
+def get(review_id: int) -> dict:
+    cond, params = workspace.where()
     row = _db().execute(f"SELECT * FROM reviews WHERE id = ? AND {cond}", (review_id, *params)).fetchone()
     if row is None:
         raise KeyError(review_id)
@@ -49,10 +43,9 @@ def get(review_id: int, any_workspace: bool = False) -> dict:
 
 
 def list_for(user: dict) -> list[dict]:
-    """Attorneys see everything (pending first; online, from every account); employees see their own requests."""
-    attorney = user["role"] == "attorney"
-    cond, params = _scope(attorney)
-    if attorney:
+    """Attorneys see everything (pending first); employees see their own requests."""
+    cond, params = workspace.where()  # online, only this account's workspace
+    if user["role"] == "attorney":
         rows = _db().execute(
             f"SELECT * FROM reviews WHERE {cond} ORDER BY (status = 'pending') DESC, id DESC LIMIT 200", params).fetchall()
     else:
@@ -62,12 +55,11 @@ def list_for(user: dict) -> list[dict]:
 
 
 def decide(review_id: int, *, status: str, reviewer: str, matter_id: str | None, note: str | None) -> dict:
-    """Called by an attorney, so the review is read back from any workspace."""
     _db().execute(
         "UPDATE reviews SET status = ?, reviewer = ?, matter_id = ?, note = ?, decided_at = ? WHERE id = ?",
         (status, reviewer, matter_id, note, _now(), review_id),
     )
-    return get(review_id, any_workspace=True)
+    return get(review_id)
 
 
 def delete_for_session(session_id: str) -> None:

@@ -17,40 +17,162 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body class="auth-body">
-  <main class="auth">
-    <form class="auth-card" id="form" novalidate>
-      <h1>Privileged</h1>
-      <p class="auth-lead">A privilege gate for AI tools. Sign in with the email you were invited with.</p>
-      <label for="email">Email</label>
-      <input id="email" type="email" autocomplete="username" spellcheck="false" maxlength="200" required autofocus>
-      <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" maxlength="200" required>
-      <button type="submit" id="go">Sign in</button>
-      <div class="auth-error" id="error" role="alert"></div>
-      <p class="auth-note">New here, or forgot your password? Use the sign-up link you were sent, or ask for a new one.</p>
-      <div class="auth-foot">Access is by invitation. Every person, company and matter inside the demo is fictional. Risk triage, not legal advice.</div>
-    </form>
-  </main>
+  <div class="auth">
+    <aside class="auth-brand" aria-label="About Privileged">
+      <div class="auth-mark"><span class="lamps" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>Privileged</div>
+      <div class="auth-pitch">
+        <h2>Check before you paste.</h2>
+        <p>A privilege gate for AI tools. Before anything reaches a model, one light says whether sending it could waive attorney-client privilege.</p>
+        <ul class="auth-lights">
+          <li><span class="dot" style="background:#22c55e"></span><b>Clear</b>Safe to send here.</li>
+          <li><span class="dot" style="background:#eab308"></span><b>Review needed</b>Confirm counsel direction, or ask a lawyer.</li>
+          <li><span class="dot" style="background:#ef4444"></span><b>Blocked</b>Move it somewhere protected first.</li>
+        </ul>
+      </div>
+      <small>Risk triage, not legal advice. Every person, company and matter inside the demo is fictional.</small>
+    </aside>
+
+    <main class="auth-main">
+      <form class="auth-card" id="form" novalidate>
+        <h1 id="title">Welcome back</h1>
+        <p class="auth-lead" id="lead">Sign in with the email you were invited with.</p>
+        <div class="auth-social" id="social" hidden>
+          <a class="social-btn google" id="btn-google" href="/auth/google" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.82-.07-1.6-.2-2.36H12v4.47h6.45a5.5 5.5 0 0 1-2.39 3.62v3h3.87c2.26-2.09 3.57-5.17 3.57-8.73Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.29 14.29A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.29v-3.1H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l4-3.1Z"/><path fill="#EA4335" d="M12 4.77c1.76 0 3.34.6 4.58 1.79l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l4 3.1C6.23 6.88 8.88 4.77 12 4.77Z"/></svg>
+            <span>Continue with Google</span>
+          </a>
+          <a class="social-btn apple" id="btn-apple" href="/auth/apple" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 1.43c0 1.14-.49 2.27-1.18 3.08-.74.9-1.99 1.57-2.99 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.57-2.27 1.21-2.98.8-.94 2.14-1.64 3.25-1.68.03.13.05.28.05.43Zm4.56 15.71c-.03.07-.46 1.58-1.52 3.12-.94 1.34-1.94 2.71-3.43 2.71-1.52 0-1.9-.88-3.63-.88-1.7 0-2.3.91-3.67.91-1.38 0-2.33-1.26-3.43-2.8C4 18.38 2.96 15.57 2.96 12.92c0-4.28 2.8-6.55 5.55-6.55 1.45 0 2.68.95 3.6.95.87 0 2.22-1.01 3.9-1.01.61 0 2.89.06 4.38 2.19-.13.09-2.39 1.37-2.39 4.19 0 3.26 2.86 4.42 2.96 4.45Z"/></svg>
+            <span>Continue with Apple</span>
+          </a>
+          <div class="auth-or"><span>or use your email</span></div>
+        </div>
+        <div class="auth-tabs" id="tabs" role="tablist" aria-label="Sign in or create an account" data-mode="signin">
+          <button type="button" role="tab" id="tab-signin" aria-selected="true">Sign in</button>
+          <button type="button" role="tab" id="tab-create" aria-selected="false">Create account</button>
+        </div>
+
+        <div class="auth-field">
+          <label for="email">Email</label>
+          <div class="auth-input"><input id="email" type="email" autocomplete="username" spellcheck="false" maxlength="200" placeholder="you@example.com" required autofocus></div>
+        </div>
+        <div class="auth-field">
+          <label for="password">Password</label>
+          <div class="auth-input has-eye">
+            <input id="password" type="password" autocomplete="current-password" maxlength="200" required>
+            <button type="button" class="auth-eye" data-for="password" aria-label="Show password" aria-pressed="false">
+              <svg class="on" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="create-only" hidden>
+          <div class="auth-field">
+            <label for="confirm">Re-enter password</label>
+            <div class="auth-input has-eye">
+              <input id="confirm" type="password" autocomplete="new-password" maxlength="200">
+              <button type="button" class="auth-eye" data-for="confirm" aria-label="Show password" aria-pressed="false">
+                <svg class="on" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+              </button>
+            </div>
+          </div>
+          <ul class="auth-checks" aria-live="polite">
+            <li id="check-len">At least 12 characters</li>
+            <li id="check-match">Both passwords match</li>
+          </ul>
+        </div>
+
+        <button type="submit" class="auth-submit" id="go">Sign in</button>
+        <div class="auth-error" id="error" role="alert"></div>
+        <p class="auth-note" id="note">Forgot your password? Ask the person who invited you for a reset link.</p>
+        <div class="auth-foot">Access is by invitation only. <a href="/privacy">Privacy</a></div>
+      </form>
+    </main>
+  </div>
   <script>
     const $ = (id) => document.getElementById(id);
+    let creating = false;
+
+    function setMode(create) {
+      creating = create;
+      $("tabs").dataset.mode = create ? "create" : "signin";
+      $("tab-signin").setAttribute("aria-selected", String(!create));
+      $("tab-create").setAttribute("aria-selected", String(create));
+      document.querySelector(".create-only").hidden = !create;
+      $("password").autocomplete = create ? "new-password" : "current-password";
+      $("go").textContent = create ? "Create account" : "Sign in";
+      $("title").textContent = create ? "Create your account" : "Welcome back";
+      $("lead").textContent = create ? "Use the email you were invited with, and choose a password." : "Sign in with the email you were invited with.";
+      $("note").hidden = create;
+      $("error").textContent = "";
+      check();
+      ($("email").value ? $("password") : $("email")).focus();
+    }
+    $("tab-signin").addEventListener("click", () => setMode(false));
+    $("tab-create").addEventListener("click", () => setMode(true));
+    if (location.hash === "#create") setMode(true);
+
+    // Google and Apple buttons appear only when their credentials are set on the server (D-059).
+    fetch("/api/account/providers").then((r) => (r.ok ? r.json() : {})).then((p) => {
+      $("btn-google").hidden = !p.google;
+      $("btn-apple").hidden = !p.apple;
+      $("social").hidden = !(p.google || p.apple);
+    }).catch(() => {});
+    // Coming back from Google or Apple with a problem.
+    const SOCIAL_ERRORS = {
+      not_listed: "That email isn't on the invite list. Ask the person who invited you to add it.",
+      failed: "That sign-in didn't work. Try again, or use your email and password.",
+    };
+    const err = new URLSearchParams(location.search).get("error");
+    if (SOCIAL_ERRORS[err]) { $("error").textContent = SOCIAL_ERRORS[err]; history.replaceState(null, "", "/signin"); }
+
+    // Show or hide a password.
+    for (const eye of document.querySelectorAll(".auth-eye")) {
+      eye.addEventListener("click", () => {
+        const input = $(eye.dataset.for), show = input.type === "password";
+        input.type = show ? "text" : "password";
+        eye.setAttribute("aria-pressed", String(show));
+        eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        input.focus();
+      });
+    }
+
+    // Tick the two checks as they're met.
+    function check() {
+      const pw = $("password").value, again = $("confirm").value;
+      $("check-len").classList.toggle("ok", pw.length >= 12);
+      $("check-match").classList.toggle("ok", again.length > 0 && pw === again);
+    }
+    $("password").addEventListener("input", check);
+    $("confirm").addEventListener("input", check);
+
     $("form").addEventListener("submit", async (e) => {
       e.preventDefault();
       $("error").textContent = "";
-      if (!$("email").value.trim() || !$("password").value) { $("error").textContent = "Enter your email and password."; return; }
+      const email = $("email").value.trim(), password = $("password").value;
+      if (!email || !password) { $("error").textContent = "Enter your email and password."; return; }
+      if (creating) {
+        if (password.length < 12) { $("error").textContent = "Use at least 12 characters."; $("password").focus(); return; }
+        if (password !== $("confirm").value) { $("error").textContent = "The two passwords don't match."; $("confirm").select(); return; }
+      }
       $("go").disabled = true;
+      $("go").classList.add("busy");
       try {
-        const r = await fetch("/api/account/signin", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value }),
+        const r = await fetch(creating ? "/api/account/register" : "/api/account/signin", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }),
         });
         if (r.ok) { location.href = "/"; return; }
         const body = await r.json().catch(() => ({}));
-        $("error").textContent = typeof body.detail === "string" ? body.detail : "That didn't work. Try again.";
-        $("password").select();
+        const msg = typeof body.detail === "string" ? body.detail : "That didn't work. Try again.";
+        if (!creating && msg.includes("Create account")) setMode(true);
+        else if (!creating) $("password").select();
+        $("error").textContent = msg;
       } catch (_) {
         $("error").textContent = "Couldn't reach the server. Check your connection.";
       }
       $("go").disabled = false;
+      $("go").classList.remove("busy");
     });
   </script>
 </body>

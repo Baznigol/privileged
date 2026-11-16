@@ -9,7 +9,8 @@ dependencies = [
     "pydantic>=2",
     "pyyaml",
     "anthropic>=1.17,<2",
-    "httpx",  # ai_settings checks OpenAI keys with it
+    "httpx",  # ai_settings checks OpenAI keys with it; Google and Apple sign-in (D-059)
+    "pyjwt[crypto]>=2.8,<3",  # checks Google and Apple sign-in tokens; signs Apple's client secret (D-059)
 ]
 
 [project.optional-dependencies]

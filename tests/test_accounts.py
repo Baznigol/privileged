@@ -164,7 +164,7 @@ def test_the_account_log_records_each_step_without_secrets(hosted):
     _client().post("/api/account/signin", json={"email": _email("Pat Lee"), "password": PASSWORD})
     accounts.set_role(_email("Pat Lee"), "attorney")
     accounts.disable(_email("Pat Lee"))
-    assert _events(_email("Pat Lee")) == ["account_added", "link_created", "signed_up", "signed_out", "sign_in_failed",
+    assert _events(_email("Pat Lee")) == ["account_added", "link_created", "signed_up", "profile_set_business_employee", "signed_out", "sign_in_failed",
                                            "signed_in", "role_set_attorney", "disabled"]
     rows = accounts.events(_email("Pat Lee"))
     assert all(r["ip"] for r in rows if r["event"] in ("signed_up", "signed_in", "sign_in_failed"))
@@ -172,7 +172,7 @@ def test_the_account_log_records_each_step_without_secrets(hosted):
 
 
 def test_the_command_line_adds_lists_and_disables(hosted, capsys):
-    assert accounts._main(["add", "pat@example.com", "Pat Lee", "attorney"]) == 0
+    assert accounts._main(["add", "pat@example.com", "Pat Lee"]) == 0
     out = capsys.readouterr().out
     assert "/signup#" in out and "Pat Lee" in out
     assert accounts._main(["list"]) == 0
@@ -181,3 +181,41 @@ def test_the_command_line_adds_lists_and_disables(hosted, capsys):
     assert accounts._main(["add", "pat@example.com", "Pat Lee", "attorney"]) == 1  # already there
     assert accounts._main(["log", "pat@example.com"]) == 0
     assert "disabled" in capsys.readouterr().out
+
+
+# ---- creating an account from the sign-in page (D-058) ----
+
+def test_a_listed_email_creates_its_own_password(hosted):
+    accounts.add("pat@example.com", "Pat Lee", "employee")
+    c = _client()
+    r = c.post("/api/account/register", json={"email": " PAT@example.com", "password": PASSWORD})
+    assert r.status_code == 200 and r.json()["name"] == "Pat Lee"
+    assert c.get("/api/me").json()["name"] == "Pat Lee"
+    assert _client().post("/api/account/signin", json={"email": "pat@example.com", "password": PASSWORD}).status_code == 200
+    assert "signed_up" in _events("pat@example.com")
+
+
+def test_an_unlisted_email_cannot_create_an_account(hosted):
+    r = _client().post("/api/account/register", json={"email": "stranger@example.com", "password": PASSWORD})
+    assert r.status_code == 400 and "invite list" in r.json()["detail"]
+    assert accounts.get_by_email("stranger@example.com") is None
+
+
+def test_an_account_with_a_password_cannot_be_claimed_again(hosted):
+    _invited("Pat Lee")
+    r = _client().post("/api/account/register", json={"email": _email("Pat Lee"), "password": "someone else entirely"})
+    assert r.status_code == 400 and "Sign in instead" in r.json()["detail"]
+    assert _client().post("/api/account/signin", json={"email": _email("Pat Lee"), "password": PASSWORD}).status_code == 200
+
+
+def test_disabled_accounts_and_weak_passwords_are_refused(hosted):
+    accounts.add("pat@example.com", "Pat Lee", "employee")
+    assert _client().post("/api/account/register", json={"email": "pat@example.com", "password": "short"}).status_code == 400
+    accounts.disable("pat@example.com")
+    assert _client().post("/api/account/register", json={"email": "pat@example.com", "password": PASSWORD}).status_code == 400
+
+
+def test_signing_in_before_creating_a_password_says_what_to_do(hosted):
+    accounts.add("pat@example.com", "Pat Lee", "employee")
+    r = _client().post("/api/account/signin", json={"email": "pat@example.com", "password": PASSWORD})
+    assert r.status_code == 401 and "Create account" in r.json()["detail"]

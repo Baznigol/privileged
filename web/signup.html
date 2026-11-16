@@ -17,27 +17,64 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body class="auth-body">
-  <main class="auth">
-    <form class="auth-card" id="form" novalidate hidden>
-      <h1 id="title">Create your account</h1>
-      <p class="auth-lead" id="lead">Choose a password. You'll use it with this email to sign in.</p>
-      <label for="email">Email</label>
-      <input id="email" type="email" autocomplete="username" readonly>
-      <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required aria-describedby="hint">
-      <div class="auth-hint" id="hint">At least 12 characters. A short phrase is easier to remember than symbols.</div>
-      <label for="confirm">Type it again</label>
-      <input id="confirm" type="password" autocomplete="new-password" maxlength="200" required>
-      <button type="submit" id="go">Create account</button>
-      <div class="auth-error" id="error" role="alert"></div>
-      <div class="auth-foot">Your password is stored only as a salted hash. Every person, company and matter inside the demo is fictional.</div>
-    </form>
-    <div class="auth-card" id="bad" hidden>
-      <h1>This link doesn't work</h1>
-      <p class="auth-lead" id="bad-text">It may have expired (links last 7 days) or already been used. Ask the person who invited you for a new one.</p>
-      <p class="auth-note"><a href="/signin">Go to sign in</a></p>
-    </div>
-  </main>
+  <div class="auth">
+    <aside class="auth-brand" aria-label="About Privileged">
+      <div class="auth-mark"><span class="lamps" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>Privileged</div>
+      <div class="auth-pitch">
+        <h2>Check before you paste.</h2>
+        <p>A privilege gate for AI tools. Before anything reaches a model, one light says whether sending it could waive attorney-client privilege.</p>
+        <ul class="auth-lights">
+          <li><span class="dot" style="background:#22c55e"></span><b>Clear</b>Safe to send here.</li>
+          <li><span class="dot" style="background:#eab308"></span><b>Review needed</b>Confirm counsel direction, or ask a lawyer.</li>
+          <li><span class="dot" style="background:#ef4444"></span><b>Blocked</b>Move it somewhere protected first.</li>
+        </ul>
+      </div>
+      <small>Risk triage, not legal advice. Every person, company and matter inside the demo is fictional.</small>
+    </aside>
+
+    <main class="auth-main">
+      <form class="auth-card" id="form" novalidate hidden>
+        <h1 id="title">Create your account</h1>
+        <p class="auth-lead" id="lead">Choose a password. You'll use it with this email to sign in.</p>
+        <div class="auth-field">
+          <label for="email">Email</label>
+          <div class="auth-input"><input id="email" type="email" autocomplete="username" readonly></div>
+        </div>
+        <div class="auth-field">
+          <label for="password">Password</label>
+          <div class="auth-input has-eye">
+            <input id="password" type="password" autocomplete="new-password" maxlength="200" required>
+            <button type="button" class="auth-eye" data-for="password" aria-label="Show password" aria-pressed="false">
+              <svg class="on" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="auth-field">
+          <label for="confirm">Re-enter password</label>
+          <div class="auth-input has-eye">
+            <input id="confirm" type="password" autocomplete="new-password" maxlength="200" required>
+            <button type="button" class="auth-eye" data-for="confirm" aria-label="Show password" aria-pressed="false">
+              <svg class="on" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+        </div>
+        <ul class="auth-checks" aria-live="polite">
+          <li id="check-len">At least 12 characters</li>
+          <li id="check-match">Both passwords match</li>
+        </ul>
+        <button type="submit" class="auth-submit" id="go">Create account</button>
+        <div class="auth-error" id="error" role="alert"></div>
+        <div class="auth-foot">Your password is stored only as a salted hash. <a href="/privacy">Privacy</a></div>
+      </form>
+      <div class="auth-card" id="bad" hidden>
+        <h1>This link doesn't work</h1>
+        <p class="auth-lead" id="bad-text">It may have expired (links last 7 days) or already been used. Ask the person who invited you for a new one.</p>
+        <p class="auth-note"><a href="/signin">Go to sign in</a></p>
+      </div>
+    </main>
+  </div>
   <script>
     const $ = (id) => document.getElementById(id);
     // The link's secret is in the #fragment, which browsers never send to servers or in Referer headers.
@@ -46,14 +83,31 @@
     history.replaceState(null, "", "/signup");
     const bad = (text) => { if (text) $("bad-text").textContent = text; $("bad").hidden = false; };
 
+    for (const eye of document.querySelectorAll(".auth-eye")) {
+      eye.addEventListener("click", () => {
+        const input = $(eye.dataset.for), show = input.type === "password";
+        input.type = show ? "text" : "password";
+        eye.setAttribute("aria-pressed", String(show));
+        eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        input.focus();
+      });
+    }
+    function check() {
+      const pw = $("password").value, again = $("confirm").value;
+      $("check-len").classList.toggle("ok", pw.length >= 12);
+      $("check-match").classList.toggle("ok", again.length > 0 && pw === again);
+    }
+    $("password").addEventListener("input", check);
+    $("confirm").addEventListener("input", check);
+
     (async () => {
-      if (!token) return bad("Open the full sign-up link you were sent. It ends with a long code after a # sign.");
+      if (!token) return bad("Open the full link you were sent. It ends with a long code after a # sign. Or create your account from the sign-in page.");
       try {
         const r = await fetch("/api/account/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
         if (!r.ok) { const b = await r.json().catch(() => ({})); return bad(typeof b.detail === "string" ? b.detail : null); }
         const info = await r.json();
         $("email").value = info.email;
-        if (info.reset) { $("title").textContent = "Choose a new password"; $("lead").textContent = "Setting it signs you out everywhere else."; $("go").textContent = "Save password"; }
+        if (info.reset) { $("title").textContent = "Choose a new password"; $("lead").textContent = "Saving it signs you out everywhere else."; $("go").textContent = "Save password"; }
         else $("title").textContent = `Welcome, ${info.name.split(" ")[0]}`;
         $("form").hidden = false;
         $("password").focus();
@@ -66,14 +120,14 @@
       const pw = $("password").value;
       if (pw.length < 12) { $("error").textContent = "Use at least 12 characters."; $("password").focus(); return; }
       if (pw !== $("confirm").value) { $("error").textContent = "The two passwords don't match."; $("confirm").select(); return; }
-      $("go").disabled = true;
+      $("go").disabled = true; $("go").classList.add("busy");
       try {
         const r = await fetch("/api/account/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, password: pw }) });
         if (r.ok) { location.href = "/"; return; }
         const b = await r.json().catch(() => ({}));
         $("error").textContent = typeof b.detail === "string" ? b.detail : "That didn't work. Try again.";
       } catch (_) { $("error").textContent = "Couldn't reach the server. Check your connection."; }
-      $("go").disabled = false;
+      $("go").disabled = false; $("go").classList.remove("busy");
     });
   </script>
 </body>

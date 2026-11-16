@@ -1233,9 +1233,10 @@ function setUser(user, { quiet = true } = {}) {
   $("#user-role").textContent = isAttorney() ? "Attorney" : user.title;
   $("#greeting").textContent = `How can I help, ${user.name.split(" ")[0]}?`;
   $("#um-who").replaceChildren(el("b", {}, user.name),
-    el("small", {}, isHosted() ? `${user.email} · ${user.title}` : isAttorney() ? `${user.title} · Attorney` : user.title));
-  $("#open-add-person").hidden = !isAttorney() || isHosted();
-  for (const n of document.querySelectorAll(".switch-only")) n.hidden = isHosted();
+    el("small", {}, isHosted() ? (user.owner ? `${user.email} · ${user.title}` : `${user.title} · on ${user.account}'s team`)
+      : isAttorney() ? `${user.title} · Attorney` : user.title));
+  // Online (D-057) anyone can add to their own team; locally only attorneys change the roster.
+  $("#open-add-person").hidden = !isHosted() && !isAttorney();
   if (state.verdict) renderDrawer();
   refreshReviewCount();
   if (!$("#reviews-view").hidden) showReviews();
@@ -1248,7 +1249,8 @@ let signInTarget = null;
 /** The bottom-left account list: everyone current, attorneys first. */
 function renderAccountList() {
   const users = state.config.users;
-  $("#user-list").replaceChildren(...["attorney", "employee"].map((role) => [
+  $(".menu-label.switch-only").textContent = isHosted() ? "Switch to someone on your team" : "Switch account";
+  $("#user-list").replaceChildren(...["attorney", "employee"].filter((role) => users.some((u) => u.role === role)).map((role) => [
     el("div", { class: "menu-label sub" }, role === "attorney" ? "Attorneys" : "Employees"),
     users.filter((u) => u.role === role).map((u) => el("button", { type: "button", role: "menuitemradio", "aria-checked": String(u.name === state.user.name),
       on: { click: () => { closeMenus(); switchTo(u.name); } } },
@@ -1261,6 +1263,13 @@ function renderAccountList() {
 /** Switch to someone: the default account needs no password; anyone else does. */
 async function switchTo(name) {
   if (name === state.user?.name) return;
+  if (isHosted()) {  // your own team: no password (D-057)
+    try {
+      await afterSignIn(await api("/api/account/act", { method: "POST", body: { name } }));
+      toast(`You're now ${name}.`, "ok");
+    } catch (err) { toast(err.message, "bad"); }
+    return;
+  }
   if (name === DEFAULT_ACCOUNT) { await signOut(); return; }
   const u = state.config.users.find((x) => x.name === name);
   if (!u) return;
@@ -1494,7 +1503,9 @@ let peopleList = [];
 
 async function showPeople() {
   peopleList = await api("/api/people");
-  $("#people-add").hidden = !isAttorney() || isHosted();
+  $("#people-add").hidden = !isHosted() && !isAttorney();
+  if (isHosted() && !["team", "demo"].includes(peopleTab)) peopleTab = "team";
+  if (!isHosted() && ["team", "demo"].includes(peopleTab)) peopleTab = "all";
   $("#people-demo-note").hidden = !isHosted();
   $("#people-search").value = "";
   showView("people-view");
@@ -1502,10 +1513,14 @@ async function showPeople() {
 }
 
 function renderPeople() {
-  hvTabs($("#people-tabs"), [["all", "All"], ["attorneys", "Attorneys"], ["legal_staff", "Legal staff"], ["business", "Employees"], ["former", "Former"]], peopleTab,
+  const tabs = isHosted() ? [["team", "Your team"], ["demo", "Demo roster"]]
+    : [["all", "All"], ["attorneys", "Attorneys"], ["legal_staff", "Legal staff"], ["business", "Employees"], ["former", "Former"]];
+  hvTabs($("#people-tabs"), tabs, peopleTab,
     (k) => { peopleTab = k; renderPeople(); });
   const q = $("#people-search").value.trim().toLowerCase();
   const rows = peopleList.filter((p) => {
+    if (peopleTab === "team") return p.team;
+    if (peopleTab === "demo") return p.demo && p.current;
     if (peopleTab === "former") return !p.current;
     if (!p.current) return false;
     if (peopleTab === "attorneys") return p.kind === "attorney" || p.kind === "outside_counsel";
@@ -1517,8 +1532,20 @@ function renderPeople() {
       cells: [el("span", { class: "hv-name" }, el("span", { class: "avatar sm", "data-role": p.kind === "attorney" || p.kind === "outside_counsel" ? "attorney" : "" }, initials(p.name)),
           el("span", { class: "hv-name-text" }, el("b", {}, p.name), p.email ? el("small", {}, p.email) : null)),
         KIND_LABEL[p.kind] + (p.firm ? ` · ${p.firm}` : ""), p.title, date(peopleTab === "former" ? p.left : p.since)],
-      menu: isAttorney() && !isHosted() && p.current && p.name !== state.user.name ? [["Mark as left", () => markLeft(p), "danger"]] : null,
+      menu: isHosted() ? (p.team && !p.owner ? [["Remove from team", () => removeFromTeam(p), "danger"]] : null)
+        : isAttorney() && p.current && p.name !== state.user.name ? [["Mark as left", () => markLeft(p), "danger"]] : null,
     })), q ? emptyState("search", "No one matches", "Try a different search.") : emptyState("chat", "No one here", "People you add appear here."));
+}
+
+/** Online (D-057): take someone off your own team. Their chats and log entries stay. */
+async function removeFromTeam(p) {
+  if (!(await confirmDialog({ title: `Remove ${p.name} from your team?`, body: "You can't switch to them any more. Chats and log entries stay.", ok: "Remove" }))) return;
+  try {
+    await api("/api/people/leave", { method: "POST", body: { name: p.name } });
+    toast(`${p.name} removed.`, "ok");
+    await afterSignIn(await api("/api/me"));
+    showPeople();
+  } catch (err) { toast(err.message, "bad"); }
 }
 
 async function markLeft(p) {
@@ -1533,7 +1560,8 @@ async function markLeft(p) {
 
 let personKind = "attorney";
 function renderPersonKinds() {
-  $("#person-kind").replaceChildren(...PERSON_KINDS.map(([k, label]) => el("button", { type: "button", role: "radio", "aria-checked": String(k === personKind),
+  const kinds = isHosted() ? PERSON_KINDS.filter(([k]) => k === "attorney" || k === "business") : PERSON_KINDS;
+  $("#person-kind").replaceChildren(...kinds.map(([k, label]) => el("button", { type: "button", role: "radio", "aria-checked": String(k === personKind),
     class: "role-opt", on: { click: () => { personKind = k; renderPersonKinds(); } } }, label)));
   $("#person-kind-hint").textContent = PERSON_KINDS.find(([k]) => k === personKind)[2];
   $("#person-firm-row").hidden = personKind !== "outside_counsel";
@@ -1541,11 +1569,14 @@ function renderPersonKinds() {
 
 function openAddPerson() {
   closeMenus();
-  if (!isAttorney()) { toast("Only an attorney can add people.", "bad"); return; }
+  if (!isAttorney() && !isHosted()) { toast("Only an attorney can add people.", "bad"); return; }
+  $("#person-title").textContent = isHosted() ? "Add to your team" : "Add person";
+  $("#person-roster-fields").hidden = isHosted();
   personKind = "attorney";
   $("#person-form").reset();
   const now = new Date();  // the local date, not UTC (which can already be tomorrow)
-  $("#person-start").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  if (isHosted()) $("#person-start").value = "";
+  else $("#person-start").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   $("#person-error").hidden = true;
   renderPersonKinds();
   openModal($("#person-modal"));
@@ -1561,6 +1592,7 @@ async function submitPerson(e) {
     $("#person-modal").close();
     toast(`${p.name} added as ${KIND_LABEL[p.kind].toLowerCase()}.`, "ok");
     state.config = await api("/api/config");
+    renderAccountList();
     if (!$("#people-view").hidden) showPeople();
   } catch (err) {
     $("#person-error").textContent = err.message;

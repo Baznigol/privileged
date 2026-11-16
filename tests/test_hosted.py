@@ -58,6 +58,8 @@ def _invited(name: str = "Pat Lee", role: str = "employee") -> TestClient:
     _, token = accounts.add(_email(name), name, role)
     c = _client()
     assert c.post("/api/account/signup", json={"token": token, "password": PASSWORD}).status_code == 200
+    kind = "in_house_attorney" if role == "attorney" else "business_employee"
+    assert c.post("/api/account/profile", json={"kind": kind}).status_code == 200  # the welcome screen (D-061)
     return c
 
 
@@ -129,47 +131,21 @@ def test_disabling_an_account_locks_the_person_out(hosted):
     assert _client().post("/api/account/signin", json={"email": _email("Pat Lee"), "password": PASSWORD}).status_code == 401
 
 
-def test_each_person_is_only_themselves(hosted):
+def test_no_one_can_switch_into_the_demo_roster_online(hosted):
     c = _invited("Pat Lee")
     me = c.get("/api/me").json()
     assert me["name"] == "Pat Lee" and me["role"] == "employee"
     # No switching into the demo roster, with or without the old shared password.
     assert c.post("/api/login", json={"login": "Dana Ruiz", "password": STRONG}).status_code == 404
     assert c.post("/api/logout").status_code == 404
+    assert c.post("/api/account/act", json={"name": "Dana Ruiz"}).status_code == 400
     assert c.get("/api/me", headers={"X-User": "Dana Ruiz"}).json()["name"] == "Pat Lee"
     users = c.get("/api/config").json()["users"]
-    assert [u["name"] for u in users] == ["Pat Lee"]  # no one else's account, and no emails
+    assert [u["name"] for u in users] == ["Pat Lee"]  # only your own team, and no emails
     assert all("email" not in u for u in users)
 
 
-def test_only_attorney_accounts_can_attest_online(hosted):
-    pat, sam = _invited("Pat Lee"), _invited("Sam Ortiz", role="attorney")
-    sid = pat.post("/api/sessions").json()["id"]
-    attest = {"attorney": "Dana Ruiz", "matter_id": "BW-LIT-2026-014"}  # a fictional roster attorney
-    body = {"session_id": sid, "destination_id": "enterprise_no_counsel", "text": ADVICE, "attestation": attest}
-    assert pat.post("/api/chat", json=body).status_code == 403
-    assert pat.get("/api/config").json()["attorneys"] == ["Sam Ortiz"]
-    sid2 = sam.post("/api/sessions").json()["id"]
-    body = {**body, "session_id": sid2, "attestation": {"attorney": "Sam Ortiz", "matter_id": "BW-LIT-2026-014"}}
-    assert sam.post("/api/chat", json=body).json()["sent"] is True
-
-
-def test_an_attorney_account_decides_another_persons_review(hosted):
-    pat, sam = _invited("Pat Lee"), _invited("Sam Ortiz", role="attorney")
-    sid = pat.post("/api/sessions").json()["id"]
-    item = pat.post("/api/reviews", json={"kind": "message", "session_id": sid, "destination_id": "enterprise_no_counsel",
-                                          "text": ADVICE, "assigned_to": "Sam Ortiz"}).json()
-    assert [r["id"] for r in sam.get("/api/reviews").json()] == [item["id"]]
-    r = sam.post(f"/api/reviews/{item['id']}/decide", json={"decision": "approve", "matter_id": "BW-LIT-2026-014"})
-    assert r.status_code == 200 and r.json()["sent"] is True
-    # The message landed in Pat's chat and Pat's log, not Sam's.
-    assert len(pat.get(f"/api/sessions/{sid}").json()["messages"]) == 2
-    assert any(row["attesting_attorney"] == "Sam Ortiz" for row in pat.get("/api/audit").json())
-    assert sam.get(f"/api/sessions/{sid}").status_code == 404
-    assert sam.get("/api/sessions").json() == []
-
-
-def test_an_employee_cannot_decide_or_see_others_reviews(hosted):
+def test_an_employee_cannot_decide_or_see_another_accounts_reviews(hosted):
     pat, kim = _invited("Pat Lee"), _invited("Kim Wu")
     sid = pat.post("/api/sessions").json()["id"]
     item = pat.post("/api/reviews", json={"kind": "release", "session_id": sid}).json()
@@ -214,10 +190,8 @@ def test_people_cannot_see_each_others_chats_reviews_or_log(hosted):
     ("put", "/api/settings/ai/chat-provider", {"provider": "openai"}),
     ("put", "/api/settings/ai/chat-model", {"provider": "anthropic", "model": "m"}),
     ("put", "/api/settings/ai/ollama", {"url": "http://localhost:11434"}),
-    ("post", "/api/people", {"name": "New Person", "kind": "attorney", "title": "Counsel"}),
-    ("post", "/api/people/leave", {"name": "Dana Ruiz"}),
 ])
-def test_keys_models_and_roster_cannot_be_changed_online(hosted, method, path, body):
+def test_keys_and_models_cannot_be_changed_online(hosted, method, path, body):
     c = _invited()
     r = getattr(c, method)(path, **({"json": body} if body else {}))
     assert r.status_code == 403 and "managed on the server" in r.json()["detail"]

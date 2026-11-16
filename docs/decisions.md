@@ -326,3 +326,57 @@ Richard wants the online version open only to people whose emails he provides, e
 **What is logged.** `account_events` records account added, link made, signed up, password reset, signed in, failed sign-in, signed out, role changed, disabled and enabled, with time, account and client address; never a password or message text. `python -m app.accounts log [<email>]` prints it. Failed sign-ins are throttled per address and per email (10 a minute), and a wrong email gets the same answer, in about the same time, as a wrong password.
 
 `DEMO_PASSWORD` is no longer required online, since nothing uses it there. No change to the light logic.
+
+## D-057 — 2026-11-16 — Each online account has its own team
+
+Richard wants each account to be a fresh sandbox where the owner can add as many attorneys and employees as they like. He chose: sign-up stays by his email list (D-056), and the people added are personas the owner switches between, not separate logins.
+
+**How it works.** A new account's team is just the owner, with the role Richard gave the account. From **Add person** (now open to everyone online) the owner adds attorneys or employees: name, title, role. The menu at the bottom left lists the team; picking someone switches to them at once, with no password, since it's the owner's own account. Which person is active is remembered per sign-in; a new sign-in starts as the owner. Removing someone you're acting as returns you to yourself. Up to 50 people per team.
+
+**What a team member can do** is what their role allows, exactly as locally: only attorneys confirm counsel direction (KV-01), release chats and decide reviews, in their own name. Online, the attorneys who can attest are the team's attorneys, never the fictional roster. "Ask a lawyer" goes to the team's attorneys, and the whole review loop stays inside the account. This replaces D-056's cross-account review queue.
+
+**Privacy.** Teams, chats, reviews and the privilege log stay private to each account. `/api/config` lists only your own team, without emails.
+
+**The detector is unchanged.** Counsel recognition in pasted emails (AC-01) still uses the fictional demo roster, which the tour and examples need. Team members are who you are in the app, not who the check recognizes in a pasted email. The People page shows **Your team** and **Demo roster** as separate tabs, with a note saying which is which. `TODO(legal)`: should a team's attorneys also count as counsel in pasted text? That would make the roster per-account and is a change to the light logic, so it waits for Richard.
+
+No change to the light logic.
+
+## D-058 — 2026-11-16 — Create an account from the sign-in page
+
+Richard tried to sign in before setting a password and asked for a regular sign-up: anyone he has listed chooses any password they like, typed twice, with no link. The sign-in page now has **Sign in** and **Create account** tabs. Create account takes the email, a password (at least 12 characters) and a re-entered password, and works only for an email on the list that has no password yet. Signing in before creating a password now says to choose Create account, instead of "That email or password isn't right."
+
+**Trade-off.** A link proved the email was the person's; this doesn't. Whoever uses a listed email first sets its password. The list still keeps everyone else out, and once a password is set nobody can claim the account again. Reset links (`python -m app.accounts link`) still work for forgotten passwords. Unlisted emails are told the email isn't on the invite list, which reveals whether an address is listed; acceptable for an invite-only demo. Attempts share the sign-in throttle (10 a minute per address and per email) and are logged (`signed_up`, `register_refused`).
+
+**Look.** Both pages moved to a split layout: a fixed-ink brand panel ("Check before you paste." and the three lights) beside the form, which stacks to a slim header on phones. A sliding segmented control switches modes, password fields have show/hide buttons, two checks tick as the password is typed, and the button shows a spinner while it works. Motion is short and respects reduced-motion settings.
+
+No change to the light logic.
+
+## D-059 — 2026-11-16 — Sign in with Google and Apple
+
+Richard asked for Google and Apple sign-in buttons, like a normal sign-in page. They sit above the email form as **Continue with Google** and **Continue with Apple**, and appear only when that provider's credentials are set as Fly secrets.
+
+**The invite list still decides.** The provider only proves which email someone owns. A verified email on the list is signed in to that account (its first such sign-in activates it); any other email is turned away with the same message as Create account. An account activated this way can't later be claimed with a password from Create account; a password still comes from a reset link.
+
+**How.** Server-side OpenID Connect authorization-code flow (`app/social.py`). A random `state` and `nonce` go to the provider and into a 10-minute HttpOnly, Secure cookie (SameSite=None, because Apple returns by cross-site form POST). On return the server checks `state`, exchanges the code over HTTPS, and accepts the ID token only if it is signed by the provider's published keys, issued for this app, unexpired, carries our `nonce`, and has a verified email. Apple's client secret is a five-minute ES256 token signed with Richard's Apple key. Nothing from the provider is stored but the sign-in event (`signed_in_google`, `apple_refused`, and so on).
+
+**New dependency (approved by Richard): `pyjwt[crypto]`**, which brings in `cryptography`. It checks the providers' signatures and signs Apple's client secret. Hand-rolling either would be riskier. Apple's form is parsed with the standard library, so no form-parsing package is added.
+
+**Branding exception.** CLAUDE.md forbids other companies' names and logos in the UI so the demo never imitates a product. Sign-in buttons are the standard exception: they name the provider the visitor is choosing, follow Google's and Apple's button guidelines, and imitate nothing. The rule stands everywhere else.
+
+**Costs and steps for Richard.** Google is free; Apple needs the Apple Developer Program ($99 a year). Setup steps are in `docs/deploy.md`. Apple's "Hide My Email" relay addresses won't match the list, so invitees should share their email.
+
+No change to the light logic.
+
+## D-060 — 2026-11-16 — A privacy page, so Google sign-in can leave Testing
+
+Google keeps a new sign-in app in "Testing" (only listed test users, at most 100) until its consent screen names a homepage and a privacy policy. Richard asked for the page. `/privacy` (open without signing in, online only, linked from the sign-in and sign-up pages) says in plain words what the online version keeps: the account (email, name, role, scrypt password hash), sign-in events with IP addresses, the 14-day cookie, what people type in their private workspace, and the hash-only privilege log. It says Google shares only a verified email, that Fly.io hosts the data, that text goes to the configured AI provider, and that people should use made-up content. Deletion is on request to the person who invited them; there is no self-serve delete yet. `TODO(legal)`: Richard to review the wording before inviting anyone outside his circle.
+
+No change to the light logic.
+
+## D-061 — 2026-11-16 — New accounts say who they are on a welcome screen
+
+Richard: people shouldn't be made an attorney or an employee when they're invited; the first screen after signing up should ask what they are. Now `python -m app.accounts add <email> "<Name>"` takes no role. After the first sign-in (password, link or Google), every page sends the person to `/welcome` and every API call answers 403 until they choose one of: in-house attorney, outside counsel, legal staff (not an attorney), employee outside the legal team, or not with an organization. They can also give their organization (optional) and correct their name. Only the two attorney answers give the attorney role; the rest are employees, the least-privileged role. It is answered once: changing it afterwards is Richard's `role` or `profile-reset` command, and every answer is logged (`profile_set_<kind>`). Existing accounts see the screen at their next visit.
+
+Self-declaring is safe enough here because each online account is its own sandbox (D-057): an attorney answer grants nothing outside the person's own workspace. `TODO(legal)`: should legal staff count as within the privileged circle for any purpose (Kovel-style agents of counsel)? Today they are employees.
+
+No change to the light logic.

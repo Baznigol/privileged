@@ -21,9 +21,11 @@ from app.config import get_settings
 ACCOUNT_COOKIE = "pp_account"
 
 # Paths open without signing in: the sign-in and sign-up pages, and what they need to render.
-OPEN_PATHS = {"/signin", "/signup", "/api/account/signin", "/api/account/signup", "/api/account/link",
+OPEN_PATHS = {"/signin", "/signup", "/privacy", "/api/account/signin", "/api/account/signup", "/api/account/register", "/api/account/providers", "/api/account/link",
               "/static/styles.css", "/static/fonts/fonts.css", "/favicon.ico"}
-OPEN_PREFIXES = ("/static/fonts/",)
+OPEN_PREFIXES = ("/static/fonts/", "/auth/")
+# Before answering the welcome screen (D-061), a signed-in person reaches only these (and /static/).
+WELCOME_PATHS = {"/welcome", "/api/account/profile", "/api/me", "/api/account/signout"}  # /auth/: Google and Apple sign-in (D-059)
 # FastAPI's automatic API docs: useful locally, not something to publish.
 DOCS_PATHS = {"/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
 
@@ -123,6 +125,10 @@ async def gate(request: Request, call_next):
         return _secure(RedirectResponse("/signin", status_code=303))
     account_id = account["id"]
     request.state.account = account
+    if not account["onboarded"] and path not in WELCOME_PATHS and not path.startswith("/static/"):
+        if path.startswith("/api/"):
+            return _secure(JSONResponse({"detail": "Tell us about yourself first."}, status_code=403))
+        return _secure(RedirectResponse("/welcome", status_code=303))
 
     limit = _limit_for(path) if request.method != "GET" else None
     if limit and not _requests.hit(f"{account_id}:{path.split('/')[-1]}", limit):
@@ -130,9 +136,11 @@ async def gate(request: Request, call_next):
                                     status_code=429))
     accounts.touch(account_id)
     token = workspace.set_current(account_id)
+    account_token = workspace.set_account(account)
     try:
         return _secure(await call_next(request))
     finally:
+        workspace.reset_account(account_token)
         workspace.reset_current(token)
 
 
