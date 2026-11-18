@@ -51,6 +51,7 @@ from app.db import connect
 ROLES = ("attorney", "employee")
 SESSION_DAYS = 14
 LINK_DAYS = 7
+CODE_MINUTES = 10  # browser-extension connect codes (D-062)
 MIN_PASSWORD = 12
 APP_USER = "privileged"  # the unprivileged user the server image runs as (Dockerfile)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -347,6 +348,33 @@ def _new_session(account_id: str) -> str:
     _db().execute("INSERT INTO account_sessions (token_sha256, account_id, created_at) VALUES (?, ?, ?)",
                   (_sha256(token), account_id, _iso(_now())))
     return token
+
+
+def new_code(account_id: str) -> str:
+    """A one-time code that connects the browser extension to this account (D-062). 10 minutes."""
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I
+    raw = "".join(secrets.choice(alphabet) for _ in range(8))
+    _db().execute("DELETE FROM extension_codes WHERE account_id = ?", (account_id,))
+    _db().execute("INSERT INTO extension_codes (code_sha256, account_id, expires_at) VALUES (?, ?, ?)",
+                  (_sha256(raw), account_id, _iso(_now() + timedelta(minutes=CODE_MINUTES))))
+    row = _db().execute("SELECT email FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    log_event("extension_code_created", account_id=account_id, email=row["email"] if row else None)
+    return f"{raw[:4]}-{raw[4:]}"
+
+
+def redeem_code(code: str, ip: str | None = None) -> tuple[dict, str]:
+    """Trade a connect code for a sign-in token the extension keeps. Works once."""
+    raw = "".join(ch for ch in code.upper() if ch.isalnum())
+    row = _db().execute(
+        """SELECT c.account_id, c.expires_at FROM extension_codes c JOIN accounts a ON a.id = c.account_id
+           WHERE c.code_sha256 = ? AND a.status = 'active'""", (_sha256(raw),)).fetchone()
+    if row is None or datetime.fromisoformat(row["expires_at"]) <= _now():
+        raise AccountError("That code didn't work. Make a new one in Privileged and try again.")
+    _db().execute("DELETE FROM extension_codes WHERE code_sha256 = ?", (_sha256(raw),))
+    token = _new_session(row["account_id"])
+    account = _public(_db().execute("SELECT * FROM accounts WHERE id = ?", (row["account_id"],)).fetchone())
+    log_event("extension_connected", account_id=account["id"], email=account["email"], ip=ip)
+    return account, token
 
 
 def sign_out(token: str | None, ip: str | None = None) -> None:

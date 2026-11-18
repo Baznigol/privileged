@@ -89,7 +89,7 @@ def current_user(request: Request) -> dict:
         account = getattr(request.state, "account", None)
         if account is None:  # the gate lets no one through without one; this is a second lock
             raise HTTPException(401, "Sign in first.")
-        person = team.acting_as(account, request.cookies.get(access.ACCOUNT_COOKIE))
+        person = team.acting_as(account, access.session_token(request))
         return {**person, "email": account["email"], "account": account["name"], "onboarded": account["onboarded"]}
     if get_settings().auth_mode == "header":
         name = request.headers.get("X-User", DEFAULT_USER).strip()

@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import io
+import json
+import secrets
+import zipfile
+from functools import lru_cache
+import time
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -115,7 +121,7 @@ def _require_self_attestation(user: dict, attorney: str, action: str) -> None:
 
 
 class ReviewCreate(BaseModel):
-    kind: Literal["message", "release"]
+    kind: Literal["message", "release", "external"]  # external: a message for another AI site (D-062)
     session_id: str
     destination_id: str | None = None
     text: str = Field(default="", max_length=50_000)
@@ -212,9 +218,8 @@ def _refuse_online(what: str) -> None:
 
 
 def _ai_change(request: Request, fn, *args, **kwargs) -> dict:
-    """Every AI-settings change: attorneys only, and a clear message when a value is refused."""
+    """Every AI-settings change, by anyone signed in (D-063), with a clear message when a value is refused."""
     _refuse_online("AI keys and models")
-    require_attorney(current_user(request), "change the AI model settings")
     try:
         return fn(*args, **kwargs)
     except ai_settings.SettingsError as exc:
@@ -625,7 +630,7 @@ def account_act(req: ActRequest, request: Request) -> dict:
     """Online only (D-057): switch to someone on your own team. No password: it's your account."""
     _online_only()
     try:
-        team.act_as(request.state.account, request.cookies.get(access.ACCOUNT_COOKIE, ""), req.name)
+        team.act_as(request.state.account, access.session_token(request) or "", req.name)
     except team.TeamError as exc:
         raise HTTPException(400, str(exc))
     return current_user(request)
@@ -634,7 +639,7 @@ def account_act(req: ActRequest, request: Request) -> dict:
 @app.post("/api/account/signout")
 def account_signout(request: Request, response: Response) -> dict:
     _online_only()
-    accounts.sign_out(request.cookies.get(access.ACCOUNT_COOKIE), ip=access.client_ip(request))
+    accounts.sign_out(access.session_token(request), ip=access.client_ip(request))
     response.delete_cookie(access.ACCOUNT_COOKIE, path="/")
     return {"ok": True}
 
@@ -715,7 +720,7 @@ def create_review(req: ReviewCreate, request: Request) -> dict:
     user = current_user(request)
     session = _session_or_404(req.session_id)
     light = None
-    if req.kind == "message":
+    if req.kind in ("message", "external"):
         if not req.destination_id or not req.text.strip():
             raise HTTPException(400, "A message review needs the message and its destination.")
         _check_destination(req.destination_id)
@@ -745,7 +750,7 @@ def decide_review(review_id: int, req: ReviewDecision, request: Request) -> dict
     if item["status"] != "pending":
         raise HTTPException(409, "Already decided")
     result = None
-    if req.decision == "approve" and item["kind"] in ("message", "release"):
+    if req.decision == "approve" and item["kind"] in ("message", "release", "external"):
         if not req.matter_id or (err := _validate_attestation(user["name"], req.matter_id)):
             raise HTTPException(400, "Choose the matter you're approving this under.")
     if req.decision == "approve" and item["kind"] == "message":
@@ -754,6 +759,10 @@ def decide_review(review_id: int, req: ReviewDecision, request: Request) -> dict
                                            attestation=Attestation(attorney=user["name"], matter_id=req.matter_id)), user)
         note = req.note or ("Approved and sent." if result.sent else f"Approved, but it was not sent: {result.verdict.explanation}")
         item = reviews.decide(review_id, status="approved", reviewer=user["name"], matter_id=req.matter_id, note=note)
+    elif req.decision == "approve" and item["kind"] == "external":
+        # The extension holds the message; approving lets that exact text go to that site once (D-062).
+        item = reviews.decide(review_id, status="approved", reviewer=user["name"], matter_id=req.matter_id.strip().upper(),
+                              note=req.note or "Approved. It can be sent from the browser now.")
     elif req.decision == "approve" and item["kind"] == "release":
         session = _session_or_404(item["session_id"])
         taint.release_taint(session.id)
@@ -770,6 +779,191 @@ def decide_review(review_id: int, req: ReviewDecision, request: Request) -> dict
               action_taken=f"review_{item['status']}", text=item["text"] or f"review:{review_id}",
               attesting_attorney=user["name"], matter_id=item["matter_id"], light=item["light"] or "n/a")
     return {"review": item, "sent": bool(result and result.sent)}
+
+
+@app.get("/api/reviews/{review_id}")
+def get_review(review_id: int, request: Request) -> dict:
+    """One review, for whoever asked for it or any attorney (the extension waits on this, D-062)."""
+    user = current_user(request)
+    try:
+        item = reviews.get(review_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown review")
+    if user["role"] != "attorney" and item["requester"] != user["name"]:
+        raise HTTPException(404, "Unknown review")
+    return item
+
+
+# ---- the browser extension (D-062) ----
+# The extension puts the light on other AI sites. It signs in with a one-time code made here,
+# then sends a bearer token. Every decision is made here, by the same gate, and logged.
+
+EXTENSION_DIR = ROOT / "extension"
+
+
+@app.get("/extension")
+def extension_page() -> FileResponse:
+    return FileResponse(WEB_DIR / "extension.html")
+
+
+@lru_cache(maxsize=4)
+def _extension_zip(version: str) -> bytes:
+    """The extension folder as a zip, built once per version. Open to anyone: it holds no secrets."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(EXTENSION_DIR.rglob("*")):
+            if f.is_file() and not f.name.startswith("."):
+                z.write(f, f"privileged-extension/{f.relative_to(EXTENSION_DIR).as_posix()}")
+    return buf.getvalue()
+
+
+@app.get("/extension/privileged-extension.zip")
+def extension_download() -> Response:
+    version = json.loads((EXTENSION_DIR / "manifest.json").read_text())["version"]
+    return Response(_extension_zip(version), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="privileged-extension-{version}.zip"'})
+
+
+@app.post("/api/extension/code")
+def extension_code(request: Request) -> dict:
+    """A one-time code to type into the extension. Online only: locally it needs none."""
+    _online_only()
+    return {"code": accounts.new_code(request.state.account["id"]), "minutes": accounts.CODE_MINUTES}
+
+
+class ExtensionConnect(BaseModel):
+    code: str = Field(default="", max_length=20)
+
+
+@app.post("/api/extension/connect")
+def extension_connect(req: ExtensionConnect, request: Request) -> dict:
+    """Trade a code for the token the extension keeps. Locally there are no accounts: nothing to trade."""
+    if not get_settings().hosted:
+        return {"token": None, "local": True}
+    access.check_attempts(request)
+    try:
+        account, token = accounts.redeem_code(req.code, ip=access.client_ip(request))
+    except accounts.AccountError as exc:
+        access.record_failure(request)
+        raise HTTPException(400, str(exc)) from exc
+    return {"token": token, "local": False, "name": account["name"], "email": account["email"]}
+
+
+class ExtensionSession(BaseModel):
+    site: str = Field(min_length=3, max_length=100, pattern=r"^[a-z0-9.-]+$")
+
+
+@app.post("/api/extension/session")
+def extension_session(req: ExtensionSession) -> Session:
+    """A chat that tracks one conversation on another AI site, so taint (TT-01) follows it."""
+    return taint.create_session(title=f"On {req.site}")
+
+
+class ExtensionHandoff(BaseModel):
+    site: str = Field(min_length=3, max_length=100, pattern=r"^[a-z0-9.-]+$")
+    text: str = Field(min_length=1, max_length=50_000)
+
+
+# Messages on their way from another AI site to a new Privileged chat. Held in memory only, for a
+# few minutes, and handed out once, so the text never goes in a link or a log.
+HANDOFF_SECONDS = 300
+_handoffs: dict[str, tuple[str, str, float]] = {}   # id → (session_id, text, expires)
+
+
+@app.post("/api/extension/handoff")
+def extension_handoff(req: ExtensionHandoff) -> dict:
+    """"Open in Privileged": a new chat for a held message, to continue in the Legal matter workspace."""
+    now = time.time()
+    for key in [k for k, (_, _, exp) in _handoffs.items() if exp <= now]:
+        _handoffs.pop(key, None)
+    session = taint.create_session(title=f"From {req.site}")
+    handoff_id = secrets.token_urlsafe(16)
+    _handoffs[handoff_id] = (session.id, req.text, now + HANDOFF_SECONDS)
+    return {"id": handoff_id, "session_id": session.id, "path": f"/?handoff={handoff_id}"}
+
+
+@app.get("/api/extension/handoff/{handoff_id}")
+def extension_handoff_take(handoff_id: str) -> dict:
+    """The web app picks up the message, once. Only the person who sent it can (the chat is theirs)."""
+    held = _handoffs.get(handoff_id)
+    if held is None or held[2] <= time.time():
+        _handoffs.pop(handoff_id, None)
+        raise HTTPException(404, "That link has expired. Copy the message across instead.")
+    session = _session_or_404(held[0])
+    _handoffs.pop(handoff_id, None)
+    return {"session_id": session.id, "text": held[1], "destination_id": "counsel_workspace"}
+
+
+class ExtensionSend(BaseModel):
+    session_id: str
+    destination_id: str
+    site: str = Field(min_length=3, max_length=100, pattern=r"^[a-z0-9.-]+$")
+    text: str = Field(min_length=1, max_length=50_000)
+    action: Literal["send", "cancel", "moved"] = "send"   # moved: taken to Privileged instead
+    redaction_applied: bool = False
+    override_reason: Literal["not_legal_advice", "facts_only", "already_shared", "counsel_approved"] | None = None
+    matter_id: str | None = Field(default=None, max_length=60)   # an attorney overriding Red
+    review_id: int | None = None                                   # a lawyer approved this exact message
+
+
+@app.post("/api/extension/send")
+def extension_send(req: ExtensionSend, request: Request) -> dict:
+    """May this message go to that site? The send-time verdict decides, as in the app (D-062):
+    Green goes. Yellow goes with a redaction or a stated reason (an employee's reason is queued for
+    review). Red is blocked unless a lawyer overrides it: an attorney in their own name with a
+    reason and a matter, or a lawyer's approval of this exact message. Nothing is sent from here;
+    the answer tells the extension whether to let the site send it."""
+    user = current_user(request)
+    session = _session_or_404(req.session_id)
+    _check_destination(req.destination_id)
+    if req.destination_id.startswith(LOCAL_PREFIX):
+        raise HTTPException(400, "Pick one of the AI tool profiles for this site.")
+    verdict = _evaluate_in_session(session, req.destination_id, req.text, "send")
+    log = dict(session_id=session.id, destination_id=req.destination_id, verdict=verdict, text=req.text)
+
+    if req.action in ("cancel", "moved"):
+        action = "extension_cancelled" if req.action == "cancel" else "extension_moved_to_privileged"
+        audit.log(**log, action_taken=action)
+        return {"allowed": False, "action": action, "verdict": verdict}
+
+    attorney = matter = reason = None
+    if verdict.light == Light.green:
+        action = "extension_sent"
+    elif verdict.light == Light.yellow and req.redaction_applied:
+        action = "extension_redacted_sent"
+    elif verdict.light == Light.yellow and req.override_reason:
+        action, reason = "extension_override_sent", req.override_reason
+    elif verdict.light == Light.red and req.review_id is not None:
+        try:
+            item = reviews.get(req.review_id)
+        except KeyError:
+            raise HTTPException(404, "Unknown review")
+        if (item["kind"] != "external" or item["status"] != "approved" or item["session_id"] != session.id
+                or item["destination_id"] != req.destination_id or item["text"] != req.text):
+            raise HTTPException(409, "That approval doesn't cover this message. Ask a lawyer again.")
+        reviews.decide(item["id"], status="sent", reviewer=item["reviewer"], matter_id=item["matter_id"], note=item["note"])
+        action, attorney, matter = "extension_approved_sent", item["reviewer"], item["matter_id"]
+    elif verdict.light == Light.red and (req.override_reason or req.matter_id):
+        require_attorney(user, "override a block")
+        if not req.override_reason or not req.matter_id:
+            raise HTTPException(400, "An override needs a reason and the matter.")
+        if err := _validate_attestation(user["name"], req.matter_id):
+            raise HTTPException(400, err)
+        action, attorney, matter, reason = "extension_attorney_override_sent", user["name"], req.matter_id.strip().upper(), req.override_reason
+    else:
+        action = "extension_held" if verdict.light == Light.yellow else "extension_blocked"
+
+    audit.log(**log, action_taken=action, attesting_attorney=attorney, matter_id=matter,
+              redaction_applied=req.redaction_applied, override_reason=reason)
+    allowed = action.endswith("sent")
+    if allowed:
+        taint.add_message(session.id, "user", req.text, req.destination_id, verdict.privilege_level)
+        verdict.session_taint = taint.get_session(session.id).taint
+        if action == "extension_override_sent" and user["role"] != "attorney":
+            reviews.create(kind="override", session_id=session.id, requester=user["name"], destination_id=req.destination_id,
+                           light=verdict.light.value, text=req.text,
+                           reason=f"{OVERRIDE_REASONS.get(reason, reason)} (on {req.site})")
+    return {"allowed": allowed, "action": action, "verdict": verdict, "role": user["role"], "name": user["name"]}
 
 
 @app.post("/api/sessions/{session_id}/context")

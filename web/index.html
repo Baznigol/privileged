@@ -88,6 +88,10 @@
           <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>
           AI models
         </button>
+        <a role="menuitem" id="open-extension" href="/extension" class="menu-link">
+          <svg viewBox="0 0 24 24"><path d="M9 3h6v4a2 2 0 1 0 4 0h2v6h-3a2 2 0 1 0 0 4h3v4H3V7h6V3Z"/></svg>
+          Browser extension
+        </a>
         <div class="menu-sep"></div>
         <button type="button" role="menuitem" id="sign-out">
           <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>
@@ -830,6 +834,13 @@
               <tr data-route="POST /api/account/register"><td><code>POST /api/account/register</code></td><td>Online only: an email on the invite list creates its account with its own password.</td></tr>
               <tr data-route="POST /api/account/link"><td><code>POST /api/account/link</code></td><td>Online only: which email a one-time sign-up link is for.</td></tr>
               <tr data-route="POST /api/account/signup"><td><code>POST /api/account/signup</code></td><td>Online only: choose a password from a sign-up link; signs you in.</td></tr>
+              <tr data-route="POST /api/extension/code"><td><code>POST /api/extension/code</code></td><td>Online only: a one-time code that connects the browser extension (10 minutes).</td></tr>
+              <tr data-route="POST /api/extension/connect"><td><code>POST /api/extension/connect</code></td><td>The extension trades the code for its own sign-in token.</td></tr>
+              <tr data-route="POST /api/extension/session"><td><code>POST /api/extension/session</code></td><td>A chat that follows one conversation on another AI site, so taint follows it too.</td></tr>
+              <tr data-route="POST /api/extension/handoff"><td><code>POST /api/extension/handoff</code></td><td>"Open in Privileged": holds a message from another AI site for a few minutes, in memory, for a new chat here.</td></tr>
+              <tr data-route="GET /api/extension/handoff/{handoff_id}"><td><code>GET /api/extension/handoff/{handoff_id}</code></td><td>The new chat picks the message up, once; only its owner can.</td></tr>
+              <tr data-route="POST /api/extension/send"><td><code>POST /api/extension/send</code></td><td>May this message go to that site? Same gate and log as a chat; Red needs a lawyer's override.</td></tr>
+              <tr data-route="GET /api/reviews/{review_id}"><td><code>GET /api/reviews/{review_id}</code></td><td>One review request; the extension waits on it while a lawyer decides.</td></tr>
               <tr data-route="POST /api/account/profile"><td><code>POST /api/account/profile</code></td><td>Online only: the welcome-screen answer (attorney, legal staff, employee…); sets the role, once.</td></tr>
               <tr data-route="POST /api/account/signin"><td><code>POST /api/account/signin</code></td><td>Online only: email and password; sets a 14-day cookie.</td></tr>
               <tr data-route="POST /api/account/act"><td><code>POST /api/account/act</code></td><td>Online only: switch to someone on your account's team. No password.</td></tr>

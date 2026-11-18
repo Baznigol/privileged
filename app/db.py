@@ -86,6 +86,11 @@ CREATE TABLE IF NOT EXISTS team_members (   -- online only (D-057): the people a
     role TEXT NOT NULL,                  -- 'attorney' | 'employee'
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS extension_codes (  -- online only (D-062): one-time codes that connect the browser extension
+    code_sha256 TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    expires_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS account_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,

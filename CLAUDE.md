@@ -110,7 +110,7 @@ The demo ships four profiles: **Simulated consumer chatbot** (exposed), **Enterp
   - (c) **Apply the suggested redaction** (offered only when something useful remains), which triggers a re-evaluation.
   - (d) **Cancel.**
   The choice is logged.
-- 🔴 **Red:** hard block; "Send anyway" is never available. Offer "Move to Legal matter workspace" and, when useful, a redaction preview; the redacted text is re-evaluated and can proceed only if it comes back Green or Yellow. Logged.
+- 🔴 **Red:** hard block; "Send anyway" is never available. (Exception, D-062: in the browser extension on other AI sites, an attorney may override Red in their own name with a reason and a matter, or a lawyer may approve an employee's exact message.) Offer "Move to Legal matter workspace" and, when useful, a redaction preview; the redacted text is re-evaluated and can proceed only if it comes back Green or Yellow. Logged.
 
 Every verdict includes an explanation of at most 3 sentences, citing rule IDs and highlighting the evidence spans.
 
@@ -173,6 +173,7 @@ config/
   policy.yaml  destinations.yaml  legal_team.yaml (fictional roster: roles + dates)  common_interest.yaml
 web/
   index.html  app.js  styles.css     (vanilla, no build step)
+extension/             browser extension (D-062): the light on other AI sites, plus a relay to local Ollama
 evals/
   scenarios/*.yaml  run_evals.py  reports/
 tests/
@@ -347,7 +348,7 @@ Optional fields: `category` (1–12 below), `action: send | export` (default `se
 
 - **Roles and sign-in (D-038):** attorney (current roster role `attorney`) vs. employee. The app opens as the default employee account (Tom Becker); switching to anyone else in the bottom-left menu takes one shared demo password (`DEMO_PASSWORD`), which sets an HttpOnly session cookie (tests use `AUTH_MODE=header` with `X-User`). Demo-ready, not production: Richard will say when to productionize. **Online (D-056)** none of this applies: each person has their own account (email allowlist, one-time sign-up link, password; `python -m app.accounts`), answers a welcome screen saying what they are (in-house attorney, outside counsel, legal staff, employee or individual; D-061), which sets their role once, and can add attorneys and employees to their own team and switch between them without a password (D-057); sign-ins are logged in `account_events`. The server enforces every rule. Only an attorney confirms counsel direction or releases a chat, in their own name. Employees use **Ask a lawyer**; requests land on the **Reviews** page (`/api/reviews`, `/api/reviews/{id}/decide`). Employee overrides on Yellow are queued for review afterwards.
 - **People (D-037):** attorneys add people (attorney, outside counsel, legal staff, employee) and mark departures from the bottom-left menu; additions live in git-ignored `config/roster_local.yaml`, merged into the roster, and count in the privilege check at once.
-- **AI models dialog:** Claude, ChatGPT (OpenAI) and Ollama. Keys go to `.env` only, never back to the browser. ChatGPT answers chats only; the privilege check uses the rules plus Claude. Attorney-only (`/api/settings/ai/...`).
+- **AI models dialog:** Claude, ChatGPT (OpenAI) and Ollama. Keys go to `.env` only, never back to the browser. ChatGPT answers chats only; the privilege check uses the rules plus Claude. Anyone signed in may change them locally (D-063); online they are managed on the server.
 
 ## Open decisions (defaults in effect until Richard says otherwise)
 

@@ -1213,9 +1213,32 @@ async function finishInit() {
   $("#override-reason").append(...Object.entries(config.override_reasons).map(([k, v]) => el("option", { value: k }, v)));
 
   await refreshSessions();
+  if (await openHandoff()) return;
   const empty = state.sessions.find((s) => s.messages.length === 0);
   if (empty) await loadSession(empty.id);
   else await newSession();
+}
+
+/** "Open in Privileged" from the browser extension: the held message arrives in a new chat,
+ *  set to the Legal matter workspace, ready to check and send. Nothing is sent until you do. */
+async function openHandoff() {
+  const id = new URLSearchParams(location.search).get("handoff");
+  if (!id) return false;
+  history.replaceState(null, "", location.pathname);
+  try {
+    const h = await api(`/api/extension/handoff/${encodeURIComponent(id)}`);
+    await refreshSessions();
+    await loadSession(h.session_id);
+    if (destById(h.destination_id)) setDestination(h.destination_id);
+    setInput(h.text);
+    liveEvaluate();
+    $("#input").focus();
+    toast("Brought over from the browser extension. Nothing has been sent.");
+    return true;
+  } catch (e) {
+    toast(e.message, "bad");
+    return false;
+  }
 }
 
 init().catch((e) => toast(`Could not start: ${e.message}`));
@@ -1402,8 +1425,8 @@ async function refreshReviewCount() {
   } catch (_) { /* the count is a nicety */ }
 }
 
-const REVIEW_KIND = { message: "Message to approve", release: "Release a chat", override: "Sent anyway" };
-const REVIEW_STATUS = { pending: "Waiting", approved: "Approved", declined: "Declined", reviewed: "Reviewed" };
+const REVIEW_KIND = { message: "Message to approve", release: "Release a chat", override: "Sent anyway", external: "Message for another AI site" };
+const REVIEW_STATUS = { pending: "Waiting", approved: "Approved", declined: "Declined", reviewed: "Reviewed", sent: "Sent" };
 
 function when(iso) {
   return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -1433,7 +1456,7 @@ function reviewCard(r) {
       card.querySelectorAll("button").forEach((b) => (b.disabled = true));
       try {
         const out = await api(`/api/reviews/${r.id}/decide`, { method: "POST", body: { decision, matter_id: matter?.value || null, note: note.value.trim() || null } });
-        const msgs = { approve: r.kind === "release" ? "Released." : out.sent ? "Approved and sent." : "Approved, but it can't go to that tool.", decline: "Declined.", reviewed: "Marked reviewed." };
+        const msgs = { approve: r.kind === "release" ? "Released." : r.kind === "external" ? "Approved. They can send it from their browser now." : out.sent ? "Approved and sent." : "Approved, but it can't go to that tool.", decline: "Declined.", reviewed: "Marked reviewed." };
         toast(msgs[decision], decision === "decline" ? "info" : "ok");
         if (state.session?.id === r.session_id) { state.session = await api(`/api/sessions/${r.session_id}`); renderThread(); renderTaint(); }
         refreshSessions();
@@ -1441,7 +1464,7 @@ function reviewCard(r) {
         showReviews();
       } catch (err) { toast(err.message, "bad"); card.querySelectorAll("button").forEach((b) => (b.disabled = false)); }
     };
-    const approveLabel = { message: "Approve and send", release: "Release", override: "Mark reviewed" }[r.kind];
+    const approveLabel = { message: "Approve and send", release: "Release", override: "Mark reviewed", external: "Approve" }[r.kind];
     card.append(el("div", { class: "review-actions" },
       matter ? el("label", { class: "review-field" }, el("span", {}, "Matter"), matter) : null,
       note,
@@ -1663,7 +1686,26 @@ function withBrowserModels(destinations) {
   return destinations.filter((d) => d.type !== "local").concat(listed);
 }
 
+// With the Privileged browser extension installed (D-062), Ollama is reached through it: no
+// OLLAMA_ORIGINS setup, and no browser prompt about local network access.
+const hasExtension = () => document.documentElement.dataset.privilegedExtension === "1";
+
+function extensionFetch(path, body, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const id = Math.random().toString(36).slice(2);
+    const done = (fn, v) => { clearTimeout(timer); window.removeEventListener("message", onMsg); fn(v); };
+    const timer = setTimeout(() => done(reject, new Error("Ollama took too long")), timeoutMs + 2000);
+    function onMsg(e) {
+      if (e.source !== window || e.data?.type !== "privileged-ollama-response" || e.data.id !== id) return;
+      e.data.ok ? done(resolve, e.data.data) : done(reject, new Error(e.data.error || "Ollama error"));
+    }
+    window.addEventListener("message", onMsg);
+    window.postMessage({ type: "privileged-ollama-request", id, path, body, timeout: timeoutMs }, location.origin);
+  });
+}
+
 async function ollamaFetch(path, body, timeoutMs) {
+  if (hasExtension()) return extensionFetch(path, body, timeoutMs);
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
@@ -1696,7 +1738,7 @@ async function detectBrowserModels() {
 
 function setBrowserModels(on) {
   browserLocal.on = on;
-  try { on ? localStorage.setItem(LOCAL_MODELS_KEY, "on") : localStorage.removeItem(LOCAL_MODELS_KEY); } catch (_) { /* private window */ }
+  try { localStorage.setItem(LOCAL_MODELS_KEY, on ? "on" : "off"); } catch (_) { /* private window */ }
   if (on) return detectBrowserModels();
   const was = currentDest();
   browserLocal.models = []; browserLocal.problem = null;
@@ -1712,7 +1754,8 @@ function restoreBrowserModels() {
   if (!browserModelsMode()) return;
   let saved = null;
   try { saved = localStorage.getItem(LOCAL_MODELS_KEY); } catch (_) { /* private window */ }
-  if (saved === "on") { browserLocal.on = true; detectBrowserModels(); }
+  // Installing the extension counts as opting in, unless this browser switched it off.
+  if (saved === "on" || (saved !== "off" && hasExtension())) { browserLocal.on = true; detectBrowserModels(); }
 }
 
 /** The reply from the visitor's own model; the server built the prompt (local_request). */
@@ -1734,7 +1777,9 @@ function browserModelsHelp() {
     return [el("p", { class: "provider-models" }, "Ollama is running but has no models. Download one (for example ", el("code", {}, "ollama pull llama3.2"), "), then check again.")];
   }
   return [
-    el("p", { class: "provider-models" }, "Couldn't reach Ollama on this computer. To allow this site:"),
+    el("p", { class: "provider-models" }, hasExtension()
+      ? "Couldn't reach Ollama on this computer. Is Ollama open?"
+      : "Couldn't reach Ollama on this computer. The easiest fix is the Privileged browser extension (it needs no setup). Or, to allow this site directly:"),
     el("ol", { class: "provider-steps" },
       el("li", {}, "Install and open Ollama."),
       el("li", {}, "Let this site talk to it. On a Mac, run ", el("code", {}, `launchctl setenv OLLAMA_ORIGINS ${origin}`), " in Terminal, then quit and reopen Ollama."),
@@ -1749,7 +1794,7 @@ function browserModelsBody(p) {
   const status = browserLocal.checking ? "Checking…"
     : browserLocal.on && browserLocal.models.length ? `Ready: ${browserLocal.models.join(", ")}` : null;
   return el("div", { class: "provider-body" },
-    el("p", { class: "provider-does" }, "Use the Ollama models on your own computer. This page talks to them directly; your messages to them never pass through the server. The privilege check still runs on the server."),
+    el("p", { class: "provider-does" }, `Use the Ollama models on your own computer. ${hasExtension() ? "The Privileged extension connects this page to them" : "This page talks to them directly"}; your messages to them never pass through the server. The privilege check still runs on the server.`),
     el("label", { class: "switch" }, sw, el("span", { class: "switch-ui", "aria-hidden": "true" }), el("span", {}, "Use models on this computer")),
     status ? el("p", { class: "provider-models" }, status) : null,
     browserLocal.on && browserLocal.problem ? browserModelsHelp() : null,
@@ -1793,7 +1838,7 @@ function providerState(p) {
 }
 
 function providerRow(p) {
-  const can = isAttorney();
+  const can = !isHosted();
   const st = providerState(p);
   const open = ai.open === p.id;
   const row = el("div", { class: `provider${open ? " open" : ""}` },
@@ -1806,15 +1851,11 @@ function providerRow(p) {
   if (!open) return row;
   if (p.id === "ollama" && browserModelsMode()) { row.append(browserModelsBody(p)); return row; }
 
-  // Only attorneys may change keys (D-029, enforced on the server). Say so, and offer the switch.
+  // Anyone may change keys locally (D-063). Online the server's keys are set on the server.
   if (!can) {
-    const attorney = state.config.users.find((u) => u.role === "attorney");
     row.append(el("div", { class: "provider-body" },
       el("p", { class: "provider-does" }, p.does),
-      el("p", { class: "provider-does" }, `Only an attorney can add or change ${p.id === "ollama" ? "this setting" : "API keys"}. You're signed in as ${state.user.name}.`),
-      attorney && !isHosted() ? el("div", { class: "provider-actions" }, el("span", { class: "grow" }),
-        el("button", { class: "btn primary sm", type: "button", on: { click: () => switchTo(attorney.name) } },
-          `Sign in as ${attorney.name}`)) : null));
+      el("p", { class: "provider-does" }, `In the online version, ${p.id === "ollama" ? "this setting is" : "API keys are"} managed on the server.`)));
     return row;
   }
 
@@ -1869,9 +1910,9 @@ function renderProviders() {
   const s = state.config.ai;
   $("#providers").replaceChildren(...PROVIDERS.map(providerRow));
   renderModelPicker();
-  $("#key-note").replaceChildren(...(isAttorney()
+  $("#key-note").replaceChildren(...(!isHosted()
     ? ["Keys are stored only in this computer's ", el("code", {}, ".env"), " file and are never shown again. Ollama models are in the destination picker under “On this device.”"]
-    : ["Only an attorney can change these settings."]));
+    : ["In the online version, keys and models are managed on the server."]));
 }
 
 async function updateAi(method, path, body, done) {
@@ -2020,7 +2061,7 @@ function renderModelPicker() {
     return;
   }
   $("#chat-provider").replaceChildren(modelMenu({
-    key: "chat", groups, withSimulated: true, disabled: !isAttorney(),
+    key: "chat", groups, withSimulated: true, disabled: isHosted(),
     current: s.chat_provider === "simulated" ? null : { provider: s.chat_provider, id: s.chat_model },
     onChoose: useModel,
   }));

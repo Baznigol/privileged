@@ -142,9 +142,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .menu { position: absolute; z-index: 30; min-width: 240px; padding: 6px; border-radius: 14px; border: 1px solid var(--border-strong);
   background: var(--surface);
   box-shadow: 0 12px 32px rgba(15, 14, 13, 0.12); animation: pop-in var(--t-pop) var(--ease-out); }
-.menu button { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; font-size: 13.5px; color: var(--text); }
-.menu button:hover, .menu button:focus-visible { background: var(--surface-2); outline: none; }
-.menu button svg { color: var(--muted); margin-top: 1px; width: 16px; height: 16px; }
+.menu a.menu-link { text-decoration: none; box-sizing: border-box; }
+.menu button, .menu a.menu-link { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; font-size: 13.5px; color: var(--text); }
+.menu button:hover, .menu button:focus-visible, .menu a.menu-link:hover, .menu a.menu-link:focus-visible { background: var(--surface-2); outline: none; }
+.menu button svg, .menu a.menu-link svg { color: var(--muted); margin-top: 1px; width: 16px; height: 16px; }
 .menu button b { display: block; font-weight: 500; }
 .menu button small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; margin-top: 1px; }
 .menu .menu-label { font-size: 11px; color: var(--faint); padding: 4px 10px 6px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
@@ -957,7 +958,7 @@ button.gate-chip:hover { color: var(--ivory); border-color: rgba(250, 250, 249, 
 .field-col select:focus, .field-col input:focus, .field-col textarea:focus { border-color: var(--ink); outline: none; }
 .menu { background: var(--surface); border-color: var(--border); border-radius: 8px; }
 .menu button { color: var(--text); border-radius: 4px; }
-.menu button:hover, .menu button:focus-visible { background: var(--g100); }
+.menu button:hover, .menu button:focus-visible, .menu a.menu-link:hover, .menu a.menu-link:focus-visible { background: var(--g100); }
 .toast { border-radius: 8px; color: var(--text); }
 .audit-table th { color: var(--muted); background: var(--bg); }
 
@@ -1933,3 +1934,12 @@ html[data-theme="dark"] .kind:has(input:checked) { border-color: var(--ivory); b
 .auth-field[hidden] { display: none; }
 .optional { font-weight: 400; color: var(--faint); margin-left: 4px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Extension connect page (D-062) */
+.ext-code { font: 600 34px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.12em; text-align: center;
+  padding: 22px 0; border: 1px dashed var(--border-strong); border-radius: 14px; color: var(--text); margin-bottom: 4px; user-select: all; }
+.ext-steps { margin: 18px 0 0; padding-left: 20px; font-size: 13.5px; color: var(--muted); line-height: 1.55; display: grid; gap: 6px; }
+.ext-steps code { font-size: 12.5px; }
+.ext-download { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 16px; }
+.ext-sub { margin: 28px 0 6px; font-size: 20px; color: var(--text); }
+.ext-note { margin: 14px 0 0; font-size: 13px; color: var(--muted); }

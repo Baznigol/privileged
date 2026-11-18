@@ -22,10 +22,11 @@ ACCOUNT_COOKIE = "pp_account"
 
 # Paths open without signing in: the sign-in and sign-up pages, and what they need to render.
 OPEN_PATHS = {"/signin", "/signup", "/privacy", "/api/account/signin", "/api/account/signup", "/api/account/register", "/api/account/providers", "/api/account/link",
+              "/api/extension/connect", "/extension", "/extension/privileged-extension.zip",
               "/static/styles.css", "/static/fonts/fonts.css", "/favicon.ico"}
-OPEN_PREFIXES = ("/static/fonts/", "/auth/")
+OPEN_PREFIXES = ("/static/fonts/", "/auth/")  # /auth/: Google and Apple sign-in (D-059)
 # Before answering the welcome screen (D-061), a signed-in person reaches only these (and /static/).
-WELCOME_PATHS = {"/welcome", "/api/account/profile", "/api/me", "/api/account/signout"}  # /auth/: Google and Apple sign-in (D-059)
+WELCOME_PATHS = {"/welcome", "/api/account/profile", "/api/me", "/api/account/signout"}
 # FastAPI's automatic API docs: useful locally, not something to publish.
 DOCS_PATHS = {"/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
 
@@ -42,6 +43,8 @@ LIMITS = {
     "/api/compare": 60,
     "/api/chat": 20,
     "/api/reviews": 20,
+    "/api/extension/send": 30,
+    "/api/extension/code": 10,
 }
 LIMITED_SUFFIXES = {"/export": 20, "/context": 20, "/reply": 20}
 FAILED_SIGNINS_PER_MINUTE = 10  # per client address, and per email
@@ -82,6 +85,14 @@ def _limit_for(path: str) -> int | None:
     return next((n for suffix, n in LIMITED_SUFFIXES.items() if path.startswith("/api/sessions/") and path.endswith(suffix)), None)
 
 
+def session_token(request: Request) -> str | None:
+    """The sign-in token: the browser's cookie, or the browser extension's bearer token (D-062)."""
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Bearer ") and len(auth) > 7:
+        return auth[7:].strip()
+    return request.cookies.get(ACCOUNT_COOKIE)
+
+
 def client_ip(request: Request) -> str:
     """Fly's proxy names the real client in Fly-Client-IP; locally it's the socket address."""
     return request.headers.get("Fly-Client-IP") or (request.client.host if request.client else "unknown")
@@ -118,7 +129,7 @@ async def gate(request: Request, call_next):
     if path in OPEN_PATHS or path.startswith(OPEN_PREFIXES):
         return _secure(await call_next(request))
 
-    account = accounts.account_for_session(request.cookies.get(ACCOUNT_COOKIE))
+    account = accounts.account_for_session(session_token(request))
     if account is None:
         if path.startswith("/api/"):
             return _secure(JSONResponse({"detail": "Sign in first."}, status_code=401))

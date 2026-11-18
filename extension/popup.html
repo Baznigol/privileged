@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Privileged</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><span class="lamps" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span><b>Privileged</b></header>
+
+  <section id="signed-out" hidden>
+    <p class="lead">Connect to your Privileged account so the light can check what you send to AI sites.</p>
+    <label for="server">Privileged address</label>
+    <select id="server">
+      <option value="https://privileged-demo.fly.dev">privileged-demo.fly.dev (online)</option>
+      <option value="http://localhost:8000">localhost:8000 (on this computer)</option>
+    </select>
+    <label for="code">Connect code</label>
+    <input id="code" placeholder="ABCD-EFGH" maxlength="12" autocomplete="off" spellcheck="false">
+    <p class="hint">In Privileged, open <a href="#" id="get-code">Connect the extension</a> and make a code. On this computer's copy, leave it empty.</p>
+    <button id="connect" class="primary">Connect</button>
+    <p class="err" id="err"></p>
+  </section>
+
+  <section id="signed-in" hidden>
+    <p class="who"><span id="who"></span><br><span class="muted" id="where"></span></p>
+    <p class="warn" id="welcome" hidden>Finish the welcome screen in Privileged first.</p>
+    <h2>How each site is treated</h2>
+    <p class="hint">The light judges each site as this kind of AI tool. Ask your legal team which fits your account.</p>
+    <div id="sites"></div>
+    <div class="row">
+      <button id="open">Open Privileged</button>
+      <button id="disconnect">Disconnect</button>
+    </div>
+  </section>
+  <p class="foot">Risk triage, not legal advice. Counsel makes privilege determinations.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

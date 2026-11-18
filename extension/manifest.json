@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Privileged",
+  "version": "0.2.2",
+  "description": "A privilege gate for AI tools: checks what you send to an AI site for attorney-client privilege risk before it leaves.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Privileged", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage", "declarativeNetRequest", "scripting"],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://privileged-demo.fly.dev/*",
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:11434/*",
+    "http://127.0.0.1:11434/*"
+  ],
+  "web_accessible_resources": [
+    { "resources": ["fonts/*.woff2"], "matches": ["https://chatgpt.com/*", "https://claude.ai/*"] }
+  ],
+  "content_scripts": [
+    { "matches": ["https://chatgpt.com/*", "https://claude.ai/*"], "js": ["content.js"], "run_at": "document_idle" },
+    { "matches": ["https://privileged-demo.fly.dev/*", "http://localhost:8000/*", "http://127.0.0.1:8000/*"], "js": ["bridge.js"], "run_at": "document_start" }
+  ]
+}

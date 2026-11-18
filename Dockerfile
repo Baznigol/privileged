@@ -12,6 +12,7 @@ RUN pip install -e . && useradd --system --no-create-home privileged
 
 COPY config ./config
 COPY web ./web
+COPY extension ./extension
 
 # No secrets are baked in: the key and demo password come from Fly secrets at run time.
 EXPOSE 8000

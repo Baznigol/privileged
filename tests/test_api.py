@@ -309,7 +309,7 @@ def test_only_an_attorney_can_change_ai_settings_and_keys_are_never_returned(tmp
     gpt = "sk-proj-" + "y" * 30 + "ABCD"
     put = lambda path, body, h=DANA: client.put(path, json=body, headers=h)
     try:
-        assert put("/api/settings/ai/key", {"provider": "anthropic", "key": claude}, {}).status_code == 403
+        assert put("/api/settings/ai/key", {"provider": "anthropic", "key": "hello"}, {}).status_code == 400  # employees too (D-063)
         assert put("/api/settings/ai/key", {"provider": "anthropic", "key": "hello"}).status_code == 400
         assert put("/api/settings/ai/key", {"provider": "openai", "key": claude}).status_code == 400  # wrong provider
         res = put("/api/settings/ai/key", {"provider": "anthropic", "key": claude}).json()
@@ -353,9 +353,8 @@ def test_model_picker_lists_what_each_key_can_use_and_only_accepts_those(tmp_pat
         models = client.get("/api/settings/ai/models").json()
         assert [m["id"] for m in models["anthropic"]] == ["claude-opus-5-5", "claude-haiku-5-5"]
         assert [m["id"] for m in models["openai"]] == ["o3", "gpt-5-mini", "gpt-5"]  # chat models only
-        # Only attorneys choose, and only a model the key can use.
+        # Anyone chooses (D-063), but only a model the key can use.
         body = {"provider": "openai", "model": "gpt-5"}
-        assert client.put("/api/settings/ai/chat-model", json=body).status_code == 403
         assert client.put("/api/settings/ai/chat-model", json={"provider": "openai", "model": "whisper-1"}, headers=DANA).status_code == 400
         res = client.put("/api/settings/ai/chat-model", json=body, headers=DANA).json()
         assert res["chat_provider"] == "openai" and res["chat_model"] == "gpt-5"
