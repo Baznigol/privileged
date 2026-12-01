@@ -160,3 +160,20 @@ class _InlinePool:
 
     def submit(self, fn, *args, **kwargs):
         return _Done(fn, args, kwargs)
+
+
+def test_the_extension_section_lists_exactly_the_actions_the_server_logs():
+    section = re.search(r'<section id="uh-extension">(.*?)</section>', PAGE, re.S).group(1)
+    shown = set(re.findall(r"<code>(extension_[a-z_]+)</code>", section))
+    source = (Path(__file__).resolve().parent.parent / "app" / "main.py").read_text()
+    logged = set(re.findall(r'"(extension_(?:sent|held|blocked|cancelled|moved_to_privileged|[a-z_]+_sent))"', source))
+    assert shown == logged
+
+
+def test_the_extension_numbers_on_the_page_match_the_code():
+    from app import accounts, main
+    section = re.search(r'<section id="uh-extension">(.*?)</section>', PAGE, re.S).group(1)
+    assert f"{accounts.CODE_MINUTES} minutes" in section
+    assert main.HANDOFF_SECONDS == 300 and "five minutes" in section
+    assert "/api/tags" in section and "/api/chat" in section
+    assert "tags|chat" in (Path(__file__).resolve().parent.parent / "extension" / "background.js").read_text()

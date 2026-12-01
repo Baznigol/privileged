@@ -337,13 +337,28 @@
           </dl>
         </section>
 
-        <section id="doc-people">
+        <section id="doc-extension">
           <span class="doc-num">05</span>
+          <h2>The same light on ChatGPT and Claude</h2>
+          <p>People don’t only use AI inside Privileged. The <b>Privileged browser extension</b> puts the same light in the message box of ChatGPT and Claude, beside their Send button, and holds every message until the check has run. The same rules decide, and the same Privilege log records it.</p>
+          <ul class="doc-checks">
+            <li><span class="pill green">Clear</span> The message goes, as if the extension weren’t there.</li>
+            <li><span class="pill yellow">Review needed</span> Nothing goes until you choose: use the suggested redaction, send anyway with a reason (a lawyer reviews it afterwards), or cancel.</li>
+            <li><span class="pill red">Blocked</span> Nothing goes. An employee can <b>Ask a lawyer</b>; if a lawyer approves, that exact message may go, once. A lawyer can override in their own name, with a reason and a matter.</li>
+            <li><b>Open in Privileged</b> is always offered on Yellow and Red. It moves the message into a new Privileged chat set to the Legal matter workspace, where nothing is sent until you send it. Nothing is sent on the other site.</li>
+          </ul>
+          <p>The extension never decides anything itself, and it doesn’t keep your messages. It asks the Privileged server and shows the answer. If it isn’t connected to an account, it holds every message. If the check can’t run, it says so and treats the message as Review needed: it never goes on its own.</p>
+          <p class="doc-note">To get it: download it from the <b>Browser extension</b> page (account menu, or the link on the sign-in page), load it in Chrome, then connect it with a one-time code from that page. It also lets the online app use AI models on your own computer.</p>
+        </section>
+
+        <section id="doc-people">
+          <span class="doc-num">06</span>
           <h2>Who decides, and what’s recorded</h2>
           <div class="doc-pair">
             <div class="doc-card">
               <h3>Only lawyers confirm</h3>
               <p>Only a lawyer can confirm that a lawyer directed the use of an AI tool, or release a marked chat, and always in their own name. Employees use <b>Ask a lawyer</b>, which sends the request to the <b>Reviews</b> page. The server enforces this, not just the screen.</p>
+              <p>In the online version everyone has their own account, and says on their first visit whether they’re a lawyer. Your chats, reviews and log are yours alone. You can add lawyers and employees to your own team and switch between them to try both sides.</p>
             </div>
             <div class="doc-card">
               <h3>A log without the words</h3>
@@ -367,16 +382,17 @@
         </section>
 
         <section id="doc-failsafe">
-          <span class="doc-num">06</span>
+          <span class="doc-num">07</span>
           <h2>Built to fail safe</h2>
           <ul class="doc-checks">
             <li>If anything goes wrong (the AI reader times out, refuses, or returns nonsense), the light is <span class="pill yellow">Review needed</span>, never <span class="pill green">Clear</span>.</li>
+            <li>On ChatGPT and Claude, a message the extension can’t check never goes on its own: it’s held, and you’re told it wasn’t checked.</li>
             <li>Checking a message is itself a kind of sharing, so the check can run with no internet at all, using the fixed rules alone or a model on this computer. The chip at the bottom left shows which mode is on.</li>
           </ul>
         </section>
 
         <section id="doc-testing">
-          <span class="doc-num">07</span>
+          <span class="doc-num">08</span>
           <h2>How we know it works</h2>
           <p>Privileged is tested against written cases: lawyers’ emails, business chatter, look-alikes such as a lawyer organizing a charity run, split messages and exported summaries. Latest run, with Claude:</p>
           <div class="doc-stats">
@@ -389,7 +405,7 @@
         </section>
 
         <section id="doc-quiz">
-          <span class="doc-num">08</span>
+          <span class="doc-num">09</span>
           <h2>Test yourself</h2>
           <p>Five cases from the test suite. Guess the light before you look.</p>
           <div class="quiz" id="quiz" aria-live="polite"></div>
@@ -397,7 +413,7 @@
 
         <section id="doc-not" class="doc-closing">
           <h2>What it is not</h2>
-          <p>Privileged is triage, not a legal decision. It flags risk so people pause at the right moment; lawyers decide what is privileged. The AI tools in this demo are simulated profiles, not real products, and every person and company in it is fictional.</p>
+          <p>Privileged is triage, not a legal decision. It flags risk so people pause at the right moment; lawyers decide what is privileged. Inside the app, the AI tools are simulated profiles, not real products. The browser extension works on the real ChatGPT and Claude sites and treats them, by default, as a consumer chatbot. Every person and company in the demo is fictional.</p>
           <p>For every step, score and acronym, see <button type="button" class="doc-tab-link" data-hood="uh-path">Under the hood</button>.</p>
         </section>
       </article>
@@ -408,6 +424,7 @@
         <a href="#doc-questions">Three questions</a>
         <a href="#doc-readers">Two readers</a>
         <a href="#doc-after">After the light</a>
+        <a href="#doc-extension">On ChatGPT and Claude</a>
         <a href="#doc-people">Who decides</a>
         <a href="#doc-failsafe">Fail-safes</a>
         <a href="#doc-testing">Testing</a>
@@ -704,6 +721,8 @@
             <li><b>Network limits.</b> A 3-second connection limit and one retry, so a dead network fails quickly to Review needed.</li>
             <li><b>The check is itself a disclosure.</b> Sending text to a classifier shares it, so the provider has to qualify as a protected destination. Two modes avoid that: <code>GATE_MODE=rules_only</code>, or <code>CLASSIFIER_PROVIDER=ollama</code>, which must run on localhost. The one local model tested, llama3.2, scored below the rules alone (80.0% against 93.3% accuracy), so rules-only is the better offline choice today.</li>
             <li><b>Chat models.</b> Claude, ChatGPT (chat only, never the check), a local Ollama model, or a simulated reply when no key is set. The destination is a risk profile; it doesn’t choose the model unless the model is local.</li>
+            <li><b>Keys.</b> Locally, anyone signed in can add keys and pick models in the AI models dialog (D-063); keys go to <code>.env</code> only. Online, the keys are server secrets: every account uses them, and the dialog can’t change or show them.</li>
+            <li><b>Models on your own computer, online.</b> The page talks to Ollama on the visitor’s computer directly, so those chats never pass through the server; the privilege check still runs there. The browser extension relays the two Ollama calls. Without it, Ollama must allow the site (<code>OLLAMA_ORIGINS</code>).</li>
           </ul>
         </section>
 
@@ -718,13 +737,39 @@
               <tr><td><span class="pill red">Blocked</span></td><td>No override. Move to a protected tool, or send a redacted version, which is checked again</td><td><code>blocked</code></td></tr>
             </tbody>
           </table></div>
-          <p><b>Roles.</b> An attorney is someone with the current roster role <code>attorney</code>; everyone else is an employee. Only an attorney can attest counsel direction or release a chat, only in their own name, and only against a known matter ID. The server enforces this. An employee’s “send anyway” also goes to the Reviews page. Sign-in is one shared demo password and an HttpOnly cookie that lasts 12 hours: demo-ready, not production.</p>
+          <p><b>Roles.</b> An attorney is someone with the current roster role <code>attorney</code>; everyone else is an employee. Only an attorney can attest counsel direction or release a chat, only in their own name, and only against a known matter ID. The server enforces this. An employee’s “send anyway” also goes to the Reviews page.</p>
+          <p><b>Sign-in.</b> Locally, the app opens as the default employee, and switching to anyone else takes one shared demo password and an HttpOnly cookie that lasts 12 hours. Online (D-056), everyone has their own account: an email on Richard’s invite list, a password or Google sign-in (D-059), and a welcome screen where they say what they are, which sets their role (D-061). Each account’s chats, reviews and log rows are private to it (<code>workspace.py</code>), and its owner can add attorneys and employees to their own team and switch between them (D-057).</p>
           <p><b>The roster.</b> <code>config/legal_team.yaml</code> lists fictional people with dated roles. <code>people.py</code> reads email headers, including each message in a forwarded chain with its own date, so someone counts as counsel only if they were counsel on that date. Someone who has left counts as an outsider after leaving. People added in the app go to the git-ignored <code>config/roster_local.yaml</code>.</p>
           <p><b>Redaction.</b> <code>suggest_redaction()</code> uses rules, not a model. It removes counsel’s names, labels and clauses carrying legal substance, leaves the business content and inserts placeholders such as <code>[LEGAL ADVICE REDACTED]</code>. It’s offered only when at least six words remain. Placeholders are blanked before any reader sees the text, so they can’t count as signals. The same rules write the descriptive titles of privileged chats (<code>titles.py</code>), so a title can’t reveal the advice.</p>
         </section>
 
-        <section id="uh-storage">
+        <section id="uh-extension">
           <span class="doc-num">09</span>
+          <h2>The browser extension</h2>
+          <p>A Chrome extension (Manifest V3, plain JavaScript, in <code>extension/</code>) that puts the light on ChatGPT and Claude (D-062). It holds no rules of its own: every decision is the server’s, through the same gate, policy and log as a chat.</p>
+          <div class="uh-scroll"><table class="uh-table">
+            <thead><tr><th>File</th><th>Runs on</th><th>Job</th></tr></thead>
+            <tbody>
+              <tr><td><code>content.js</code></td><td>chatgpt.com, claude.ai</td><td>Finds the message box and Send button, shows the light, and holds sends. It listens for Enter, the Send click and form submit in the capture phase, so it acts before the site does, and releases the send only when the server allows it.</td></tr>
+              <tr><td><code>background.js</code></td><td>The extension itself</td><td>Keeps the sign-in token, makes every call to the server, and relays Ollama requests. The AI sites’ pages never see the token.</td></tr>
+              <tr><td><code>bridge.js</code></td><td>The Privileged site</td><td>Lets the web app reach Ollama through the extension. It relays only <code>/api/tags</code> and <code>/api/chat</code>.</td></tr>
+              <tr><td><code>popup.html</code></td><td>Toolbar button</td><td>Server address, connect code, and which destination profile each site counts as (default: Simulated consumer chatbot).</td></tr>
+            </tbody>
+          </table></div>
+          <ul class="doc-checks">
+            <li><b>Connecting.</b> Online, the Browser extension page makes a one-time code (<code>POST /api/extension/code</code>, 10 minutes, works once). The extension trades it for a bearer token (<code>POST /api/extension/connect</code>), sent with every call. Locally there are no accounts, so no code is needed.</li>
+            <li><b>Taint follows the conversation.</b> Each conversation on the other site gets its own Privileged chat (<code>POST /api/extension/session</code>), so the split-message window and taint work there too.</li>
+            <li><b>The send decision.</b> <code>POST /api/extension/send</code> runs the send check and logs <code>extension_sent</code>, <code>extension_held</code>, <code>extension_blocked</code>, <code>extension_override_sent</code>, <code>extension_redacted_sent</code>, <code>extension_attorney_override_sent</code>, <code>extension_approved_sent</code>, <code>extension_cancelled</code> or <code>extension_moved_to_privileged</code>.</li>
+            <li><b>Red on another site.</b> The one exception to “no override on Red” (D-062): an attorney may override in their own name, with a reason and a matter, or approve an employee’s exact message through Reviews. The approval covers that text once.</li>
+            <li><b>Open in Privileged.</b> <code>POST /api/extension/handoff</code> keeps the text in server memory for five minutes; the new tab’s link carries only a one-time ID. The web app collects it once, and only its owner can.</li>
+            <li><b>Fails safe.</b> Not connected: every send is held. If the server can’t be reached or the check fails, the send is held and the card says it couldn’t check, treating it as Review needed; the person can try again or choose to send unchecked. Nothing is ever released without a click.</li>
+            <li><b>Getting it.</b> Anyone can download it from <code>/extension</code> (D-064); the zip is built from <code>extension/</code> and always matches the deployed code. It’s installed with Chrome’s Load unpacked, not the Chrome Web Store.</li>
+          </ul>
+          <p class="doc-note"><b>It’s a seatbelt, not a lock.</b> Anyone can switch the extension off, and a site can change its page so the box or button isn’t found. The selectors for each site live at the top of <code>content.js</code>.</p>
+        </section>
+
+        <section id="uh-storage">
+          <span class="doc-num">10</span>
           <h2>What is stored</h2>
           <p>One local SQLite file, <code>privilege_perimeter.db</code>, in WAL mode, with one connection per thread. API keys are in <code>.env</code> and never returned to the browser.</p>
           <div class="uh-scroll"><table class="uh-table">
@@ -749,7 +794,7 @@
         </section>
 
         <section id="uh-hash">
-          <span class="doc-num">10</span>
+          <span class="doc-num">11</span>
           <h2>The SHA-256 fingerprint</h2>
           <p>The privilege log has to prove what was checked without keeping the words. So instead of the message, it stores a <b>SHA-256 hash</b>: a fixed-length fingerprint calculated from the text. It’s in the <code>content_sha256</code> column.</p>
           <p>There’s no outside service involved. It’s one line of Python’s standard library, run on this computer, in <code>app/audit.py</code>:</p>
@@ -796,7 +841,7 @@
         </section>
 
         <section id="uh-api">
-          <span class="doc-num">11</span>
+          <span class="doc-num">12</span>
           <h2>API routes</h2>
           <div class="uh-scroll"><table class="uh-table uh-routes">
             <thead><tr><th>Route</th><th>Purpose</th></tr></thead>
@@ -861,7 +906,7 @@
         </section>
 
         <section id="uh-code">
-          <span class="doc-num">12</span>
+          <span class="doc-num">13</span>
           <h2>Code and configuration map</h2>
           <div class="uh-scroll"><table class="uh-table">
             <thead><tr><th>File</th><th>Job</th></tr></thead>
@@ -877,6 +922,8 @@
               <tr><td><code>app/taint.py</code></td><td>Sessions, messages, taint</td></tr>
               <tr><td><code>app/audit.py</code></td><td>Privilege log and CSV</td></tr>
               <tr><td><code>app/reviews.py</code>, <code>app/users.py</code>, <code>app/roster_admin.py</code></td><td>Reviews, sign-in, people</td></tr>
+              <tr><td><code>app/accounts.py</code>, <code>app/access.py</code>, <code>app/workspace.py</code>, <code>app/team.py</code>, <code>app/social.py</code></td><td>Online only: accounts and codes, the sign-in check on every request, private workspaces, teams, Google sign-in</td></tr>
+              <tr><td><code>extension/</code></td><td>The browser extension (section 09)</td></tr>
               <tr><td><code>app/ai_settings.py</code>, <code>app/providers/</code></td><td>Keys, model lists and chat adapters</td></tr>
               <tr><td><code>app/titles.py</code>, <code>app/db.py</code>, <code>app/models.py</code>, <code>app/config.py</code></td><td>Safe titles, SQLite schema, Pydantic models, settings</td></tr>
               <tr><td><code>config/policy.yaml</code></td><td>Thresholds, matrix, window, detector settings</td></tr>
@@ -888,12 +935,12 @@
           </table></div>
           <h3 class="doc-h3">Environment settings (<code>.env</code>)</h3>
           <div class="uh-terms">
-            <code>ANTHROPIC_API_KEY</code><code>OPENAI_API_KEY</code><code>OPENAI_MODEL</code><code>CHAT_PROVIDER</code><code>CHAT_MODEL</code><code>CLASSIFIER_PROVIDER</code><code>CLASSIFIER_MODEL_FAST</code><code>CLASSIFIER_MODEL_FULL</code><code>CLASSIFIER_MODEL_LOCAL</code><code>GATE_MODE</code><code>OLLAMA_URL</code><code>DEMO_PASSWORD</code><code>AUTH_MODE</code><code>AUDIT_RAW_TEXT_DEBUG</code><code>PP_DB_PATH</code>
+            <code>ANTHROPIC_API_KEY</code><code>OPENAI_API_KEY</code><code>OPENAI_MODEL</code><code>CHAT_PROVIDER</code><code>CHAT_MODEL</code><code>CLASSIFIER_PROVIDER</code><code>CLASSIFIER_MODEL_FAST</code><code>CLASSIFIER_MODEL_FULL</code><code>CLASSIFIER_MODEL_LOCAL</code><code>GATE_MODE</code><code>OLLAMA_URL</code><code>DEMO_PASSWORD</code><code>AUTH_MODE</code><code>AUDIT_RAW_TEXT_DEBUG</code><code>PP_DB_PATH</code><code>HOSTED</code><code>PUBLIC_URL</code>
           </div>
         </section>
 
         <section id="uh-evals">
-          <span class="doc-num">13</span>
+          <span class="doc-num">14</span>
           <h2>How it’s measured</h2>
           <p>Sixty written scenarios in <code>evals/scenarios/</code>, each with a destination, input, expected light and expected rules. All are synthetic. Latest full results, from 2026-10-26:</p>
           <div class="uh-scroll"><table class="uh-table">
@@ -923,7 +970,7 @@
         </section>
 
         <section id="uh-glossary">
-          <span class="doc-num">14</span>
+          <span class="doc-num">15</span>
           <h2>Every acronym and term</h2>
           <div class="uh-search"><input type="search" id="uh-gloss-q" placeholder="Search terms…" aria-label="Search terms"></div>
           <div class="uh-gloss" id="uh-gloss">
@@ -1000,7 +1047,7 @@
               <div><dt>Regex</dt><dd>Regular expression: a text pattern. The rules are mostly these.</dd></div>
               <div><dt>Median</dt><dd>The middle value: of 0.1, 0.2 and 0.9, it’s 0.2.</dd></div>
               <div><dt>Pure function</dt><dd>Code whose output depends only on its inputs, with no side effects.</dd></div>
-              <div><dt>SHA-256</dt><dd>Secure Hash Algorithm with a 256-bit output. A one-way fingerprint: it shows whether two texts are identical but can’t be reversed into the words. See section 10.</dd></div>
+              <div><dt>SHA-256</dt><dd>Secure Hash Algorithm with a 256-bit output. A one-way fingerprint: it shows whether two texts are identical but can’t be reversed into the words. See section 11.</dd></div>
               <div><dt>Hash / salt</dt><dd>A hash is the fingerprint itself. A salt is a secret or random value mixed in so a guess can’t be checked. This log doesn’t use one.</dd></div>
               <div><dt>FastAPI / Uvicorn</dt><dd>The Python web framework and the server that runs it.</dd></div>
               <div><dt>Pydantic</dt><dd>Validates data against typed models at every boundary.</dd></div>
@@ -1009,6 +1056,10 @@
               <div><dt>HTTP</dt><dd>The protocol between browser and server. GET reads, POST and PUT write, DELETE removes.</dd></div>
               <div><dt>HttpOnly cookie</dt><dd>A sign-in cookie that page scripts can’t read.</dd></div>
               <div><dt>Ollama</dt><dd>Runs AI models on this computer.</dd></div>
+              <div><dt>Browser extension</dt><dd>A small add-on to Chrome. Privileged’s puts the light on ChatGPT and Claude. See section 09.</dd></div>
+              <div><dt>Content script</dt><dd>The part of an extension that runs inside a web page, here the AI site’s.</dd></div>
+              <div><dt>Bearer token</dt><dd>A secret the extension sends with each request to prove which account it is.</dd></div>
+              <div><dt>Fly.io</dt><dd>The host that runs the online version.</dd></div>
             </dl>
             <p class="uh-none" id="uh-gloss-none" hidden>No matching term.</p>
           </div>
@@ -1021,8 +1072,9 @@
             <li><b>The provider’s terms are still to be recorded.</b> The profiles here are simulated, and the terms relied on for the real classifier call still need to be read and logged before real-looking content goes through it.</li>
             <li><b>Pattern matching has limits.</b> The rules can miss unusual phrasing, and legal words in a harmless message can cause false alarms.</li>
             <li><b>Open legal calls,</b> listed in section 8 of <code>docs/rulebook.md</code>: whether work-product-only content at an exposed tool should be Blocked or reviewed; whether a broad internal workspace is exposed or partial; whether training on inputs alone should make a tool exposed; whether a purely legal question with no lawyer should be Clear; and whether a named lawyer not acting as one is ever “possible” by itself.</li>
-            <li><b>Sign-in is for demonstration,</b> with one shared password. It isn’t production security.</li>
-            <li><b>Chats have no owner.</b> Anyone signed in can open any chat, including its full text. A real deployment needs per-user access, or the history itself could spread privileged material beyond need-to-know (<code>WV-02</code>).</li>
+            <li><b>Sign-in is for demonstration.</b> Locally it’s one shared password. Online, accounts are real but the security hasn’t been audited.</li>
+            <li><b>Locally, chats have no owner.</b> Anyone signed in to the local copy can open any chat, including its full text. Online, each account sees only its own. A real deployment needs per-user access, or the history itself could spread privileged material beyond need-to-know (<code>WV-02</code>).</li>
+            <li><b>The extension can be switched off,</b> and it covers only ChatGPT and Claude. It’s installed by hand (Developer mode), not from the Chrome Web Store.</li>
             <li><b>The log isn’t locked down.</b> It shares a database file with the chats, has no retention rules or permissions of its own, and could be edited by anyone with access to the file. Production would need separate storage and an append-only log.</li>
           </ul>
         </section>
@@ -1038,6 +1090,7 @@
         <a href="#uh-decision">Decision, fail-safes</a>
         <a href="#uh-model">AI models</a>
         <a href="#uh-after">Actions, roles</a>
+        <a href="#uh-extension">Browser extension</a>
         <a href="#uh-storage">What is stored</a>
         <a href="#uh-hash">SHA-256 fingerprint</a>
         <a href="#uh-api">API routes</a>
@@ -1071,6 +1124,10 @@
           <p>Blocked means likely privileged material is headed to a tool that could waive the protection, and that can’t be undone. Instead of an override, you get the safe ways to do the same work: a protected workspace, a local model, or a version with the privileged parts removed.</p></details>
         <details><summary>A harmless message got “Review needed.” Is it broken?</summary>
           <p>Probably not. It’s cautious on purpose: wrongly clearing a privileged message is far worse than one extra question. In testing, about 1 in 12 harmless messages got an extra warning. You can still send it: pick a reason, and a lawyer reviews it afterwards.</p></details>
+        <details><summary>Does it work on ChatGPT or Claude directly?</summary>
+          <p>Yes, with the Privileged browser extension. It puts the same light beside their Send button and holds each message until it’s checked, using the same rules and the same log. Yellow and Red offer <b>Open in Privileged</b>, which moves the message into a protected Privileged chat instead. Get it from the <b>Browser extension</b> page in the account menu.</p></details>
+        <details><summary>How do I install and connect the extension?</summary>
+          <p>Download it from the Browser extension page and unzip it. In Chrome, open <code>chrome://extensions</code>, switch on Developer mode, click <b>Load unpacked</b> and choose the folder. Then, on the same page, click <b>Make a code</b> and type the code into the extension’s window. Codes work once, for 10 minutes. Tabs that were already open need one reload.</p></details>
         <details><summary>Can it miss something?</summary>
           <p>Yes. No check is perfect. In the latest tests it showed no privileged case as Clear, but tests aren’t the real world. Treat Clear as “no warning signs found,” not as a guarantee, and ask a lawyer when in doubt.</p></details>
         <details><summary>Why did the light change when I pressed Send?</summary>
