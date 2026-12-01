@@ -135,4 +135,6 @@ docs/           rulebook, decision log, research notes, demo script and briefing
 
 ## Credits
 
+Privileged is released under the [MIT License](LICENSE). It is risk triage, not legal advice, and comes with no warranty.
+
 Interface patterns adapted from beUI (MIT); see [`web/THIRD_PARTY_NOTICES.md`](web/THIRD_PARTY_NOTICES.md). Fonts: Inter, Source Serif 4 and IBM Plex Mono, under the SIL Open Font License (license files in `web/fonts/`).

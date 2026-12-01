@@ -12,3 +12,11 @@ __pycache__/
 .firecrawl/
 config/roster_local.yaml
 demo_roster_local.yaml
+
+# Secrets and keys: never commit these (.env.example is the template)
+.env.*
+!.env.example
+*.pem
+*.p8
+*.key
+secrets/
